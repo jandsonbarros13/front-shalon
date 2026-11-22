@@ -14,7 +14,7 @@ import 'admin/usuarios_tab.dart';
 import 'admin/cadastro_frete_page.dart';
 import 'admin/empresa_tab.dart';
 import 'admin/promocoes_tab.dart';
-import 'admin/cupons_tab.dart'; 
+import 'admin/cupons_tab.dart';
 import 'login_screen.dart';
 import 'package:acaiteria_front/features/auth/services/pedido_service.dart';
 
@@ -27,17 +27,17 @@ class AdminScreen extends StatefulWidget {
 
 class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStateMixin {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-  
+
   int _abaSelecionada = 0;
   final _pedidoService = PedidoService();
   Timer? _timerGlobal;
   Timer? _transitionTimer;
   int _ultimoPedidoConhecido = 0;
   bool _isInitialLoad = true;
-  bool _isDarkMode = true; 
-  
-  bool _isTransitioning = true; 
-  
+  bool _isDarkMode = true;
+
+  bool _isTransitioning = true;
+
   late AnimationController _loaderController;
 
   final List<String> _titulos = [
@@ -50,7 +50,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
     'Pedidos da Loja',
     'Catálogo Digital',
     'Promoções e Banners',
-    'Cupons de Desconto', 
+    'Cupons de Desconto',
     'Controle de Usuários',
     'Configuração de Frete',
     'Dados da Empresa'
@@ -66,7 +66,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
     const PedidosTab(),
     const CatalogoTab(),
     const PromocoesTab(),
-    const CuponsTab(), 
+    const CuponsTab(),
     const UsuariosTab(),
     const CadastroFretePage(),
     const EmpresaTab(),
@@ -95,7 +95,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
   @override
   void dispose() {
     _timerGlobal?.cancel();
-    _transitionTimer?.cancel(); 
+    _transitionTimer?.cancel();
     _loaderController.dispose();
     super.dispose();
   }
@@ -108,7 +108,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
 
   void _iniciarEscutaGlobalPedidos() {
     _verificarPedidos();
-    _timerGlobal = Timer.periodic(const Duration(minutes: 5), (_) {
+    _timerGlobal = Timer.periodic(const Duration(minutes: 1), (_) {
       _verificarPedidos();
     });
   }
@@ -117,11 +117,11 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
     try {
       final resultado = await _pedidoService.listarPedidos(1);
       final pedidos = resultado['pedidos'] as List? ?? [];
-      
+
       if (pedidos.isNotEmpty) {
         int maiorIdAtual = 0;
         int quantidadePendentes = 0;
-        
+
         for (var p in pedidos) {
           if (p['id'] > maiorIdAtual) {
             maiorIdAtual = p['id'];
@@ -130,7 +130,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
             quantidadePendentes++;
           }
         }
-        
+
         if (mounted) {
           if (_isInitialLoad) {
             setState(() {
@@ -156,24 +156,43 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
   void _executarSomEVibracao() {
     try {
       if (js.context.hasProperty('navigator') && js.context['navigator'].hasProperty('vibrate')) {
-        js.context['navigator'].callMethod('vibrate', [js.JsArray.from([500, 200, 500, 200, 500])]);
+        js.context['navigator'].callMethod('vibrate', [js.JsArray.from([800, 200, 800, 200, 800])]);
       }
     } catch (_) {}
 
-    try {
-      final audio = html.AudioElement('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-      audio.play();
-      Timer(const Duration(seconds: 4), () {
-        final audioRepetido = html.AudioElement('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-        audioRepetido.play();
-      });
-    } catch (_) {}
+    const somUrl = 'https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3';
+
+    void tocar() {
+      try {
+        final audio = html.AudioElement(somUrl);
+        audio.volume = 1.0;
+        audio.play();
+      } catch (_) {}
+    }
+
+    tocar();
+    Timer(const Duration(seconds: 2), tocar);
+    Timer(const Duration(seconds: 4), tocar);
   }
 
   void _alertaNovoPedido(int idPedido) {
     _executarSomEVibracao();
     if (html.Notification.supported && html.Notification.permission == 'granted') {
-      html.Notification('🍇 NOVO PEDIDO: #$idPedido', body: 'Um novo pedido acabou de cair! Clique para ir para a fila de preparo.');
+      final notif = html.Notification(
+        '🍇 NOVO PEDIDO: #$idPedido',
+        body: 'Um novo pedido acabou de cair! Clique para ir para a fila de preparo.',
+        tag: 'novo_pedido_$idPedido',
+      );
+
+      notif.onClick.listen((_) {
+        try {
+          js.context.callMethod('focus');
+        } catch (_) {}
+        if (mounted) {
+          _mudarAba(6);
+        }
+        notif.close();
+      });
     }
   }
 
@@ -206,7 +225,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
               style: ElevatedButton.styleFrom(backgroundColor: accentColor, foregroundColor: Colors.white),
               onPressed: () {
                 Navigator.pop(context);
-                _mudarAba(6); 
+                _mudarAba(6);
               },
               child: const Text('Ver Pedidos', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
@@ -244,7 +263,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
               style: ElevatedButton.styleFrom(backgroundColor: accentColor, foregroundColor: Colors.white),
               onPressed: () {
                 Navigator.pop(context);
-                _mudarAba(6); 
+                _mudarAba(6);
               },
               child: const Text('Ver Pedidos', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
@@ -255,7 +274,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
   }
 
   void _mudarAba(int indice) {
-    if (_abaSelecionada == indice) return; 
+    if (_abaSelecionada == indice) return;
 
     if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
       _scaffoldKey.currentState?.closeDrawer();
@@ -263,15 +282,15 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
 
     setState(() {
       _abaSelecionada = indice;
-      _isTransitioning = true; 
+      _isTransitioning = true;
     });
 
     _transitionTimer?.cancel();
-    
+
     _transitionTimer = Timer(const Duration(milliseconds: 1500), () {
       if (mounted) {
         setState(() {
-          _isTransitioning = false; 
+          _isTransitioning = false;
         });
       }
     });
@@ -286,7 +305,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
       title: Text(titulo, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: isSelected ? accentColor : textColor)),
       selected: isSelected,
       selectedTileColor: accentColor.withOpacity(0.15),
-      onTap: () => _mudarAba(indice), 
+      onTap: () => _mudarAba(indice),
     );
   }
 
@@ -294,7 +313,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
     return Container(
       width: double.infinity,
       height: double.infinity,
-      color: bgColor.withOpacity(0.95), 
+      color: bgColor.withOpacity(0.95),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -351,7 +370,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                               blurRadius: 15,
                               spreadRadius: 2,
                             )
-                          ]
+                          ],
                         ),
                       ),
                     );
@@ -367,10 +386,10 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
               return Opacity(
                 opacity: 0.5 + (0.5 * (1.0 - (_loaderController.value * 2 - 1).abs())),
                 child: Text(
-                  'CARREGANDO TELA...', 
+                  'CARREGANDO TELA...',
                   style: TextStyle(
-                    color: accentColor, 
-                    fontWeight: FontWeight.w900, 
+                    color: accentColor,
+                    fontWeight: FontWeight.w900,
                     fontSize: 20,
                     letterSpacing: 3.0,
                   ),
@@ -391,28 +410,30 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
     final accentColor = _isDarkMode ? const Color(0xFFE040FB) : const Color(0xFF4A0E4E);
 
     return Theme(
-      data: _isDarkMode ? ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: bgColor,
-        cardColor: cardColor,
-        colorScheme: ColorScheme.dark(
-          primary: accentColor,
-          surface: cardColor,
-          background: bgColor,
-        ),
-      ) : ThemeData.light().copyWith(
-        scaffoldBackgroundColor: bgColor,
-        cardColor: cardColor,
-        colorScheme: ColorScheme.light(
-          primary: accentColor,
-          surface: cardColor,
-          background: bgColor,
-        ),
-      ),
+      data: _isDarkMode
+          ? ThemeData.dark().copyWith(
+              scaffoldBackgroundColor: bgColor,
+              cardColor: cardColor,
+              colorScheme: ColorScheme.dark(
+                primary: accentColor,
+                surface: cardColor,
+                background: bgColor,
+              ),
+            )
+          : ThemeData.light().copyWith(
+              scaffoldBackgroundColor: bgColor,
+              cardColor: cardColor,
+              colorScheme: ColorScheme.light(
+                primary: accentColor,
+                surface: cardColor,
+                background: bgColor,
+              ),
+            ),
       child: Scaffold(
-        key: _scaffoldKey, 
+        key: _scaffoldKey,
         backgroundColor: bgColor,
         appBar: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].contains(_abaSelecionada)
-            ? null 
+            ? null
             : AppBar(
                 title: Text(_titulos[_abaSelecionada], style: TextStyle(color: textColor, fontWeight: FontWeight.bold)),
                 backgroundColor: cardColor,
@@ -453,14 +474,14 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                   children: [
                     _buildItemMenu(Icons.dashboard, 'Dashboard', 0, accentColor, textColor),
                     _buildItemMenu(Icons.point_of_sale, 'Vendas (PDV)', 1, accentColor, textColor),
-                    _buildItemMenu(Icons.account_balance_wallet, 'Gestão de Caixa', 2, accentColor, textColor), 
+                    _buildItemMenu(Icons.account_balance_wallet, 'Gestão de Caixa', 2, accentColor, textColor),
                     _buildItemMenu(Icons.history_toggle_off, 'Histórico de Vendas', 3, accentColor, textColor),
                     _buildItemMenu(Icons.category, 'Controle de Tipos/Categorias', 4, accentColor, textColor),
                     _buildItemMenu(Icons.icecream_outlined, 'Controle de Produtos', 5, accentColor, textColor),
                     _buildItemMenu(Icons.list_alt, 'Pedidos da Loja', 6, accentColor, textColor),
                     _buildItemMenu(Icons.auto_stories, 'Catálogo Digital', 7, accentColor, textColor),
                     _buildItemMenu(Icons.campaign_outlined, 'Promoções e Banners', 8, accentColor, textColor),
-                    _buildItemMenu(Icons.local_activity, 'Cupons de Desconto', 9, accentColor, textColor), 
+                    _buildItemMenu(Icons.local_activity, 'Cupons de Desconto', 9, accentColor, textColor),
                     _buildItemMenu(Icons.people, 'Controle de Usuários', 10, accentColor, textColor),
                     _buildItemMenu(Icons.local_shipping, 'Configuração de Frete', 11, accentColor, textColor),
                     _buildItemMenu(Icons.business, 'Dados da Empresa', 12, accentColor, textColor),
@@ -468,6 +489,18 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                 ),
               ),
               Divider(height: 1, color: textColor.withOpacity(0.1)),
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.notifications_active, color: Colors.amber, size: 22),
+                title: const Text('Testar Alerta (5s)', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 13)),
+                onTap: () {
+                  Navigator.pop(context);
+                  Timer(const Duration(seconds: 5), () {
+                    _alertaNovoPedido(999);
+                    _mostrarNotificacaoVisual();
+                  });
+                },
+              ),
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.logout, color: Colors.redAccent, size: 22),
@@ -489,7 +522,6 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
               key: ValueKey('aba_$_abaSelecionada'),
               child: _abas[_abaSelecionada],
             ),
-            
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 400),
               child: _isTransitioning
