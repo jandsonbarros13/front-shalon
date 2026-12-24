@@ -288,7 +288,7 @@ class _VendaPageState extends State<VendaPage> {
       return;
     }
 
-    final nomeController = TextEditingController(text: 'SORVETE');
+    final nomeController = TextEditingController(text: 'Venda de Açai');
     final valorController = TextEditingController();
 
     showDialog(

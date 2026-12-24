@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:acaiteria_front/core/constants/api_constants.dart';
 import 'carrinho_page.dart';
+import 'dart:html' as html;
 
 class CatalogoClientePage extends StatefulWidget {
   final String chaveUrl;
@@ -22,6 +23,10 @@ class _CatalogoClientePageState extends State<CatalogoClientePage> with SingleTi
   Map<String, dynamic>? _catalogo;
   Map<String, dynamic>? _empresa; 
   int? _hoveredIndex;
+
+  StreamSubscription? _popStateSub;
+  bool _dialogSaidaAberto = false;
+  bool _saindoConfirmado = false;
   
   final Map<int, double> _carrinho = {};
   final Map<int, String> _observacoes = {};
@@ -45,7 +50,7 @@ class _CatalogoClientePageState extends State<CatalogoClientePage> with SingleTi
   
   late AnimationController _loaderController;
 
-  @override
+@override
   void initState() {
     super.initState();
     _loaderController = AnimationController(
@@ -53,13 +58,79 @@ class _CatalogoClientePageState extends State<CatalogoClientePage> with SingleTi
       duration: const Duration(seconds: 2),
     )..repeat();
     _carregarCatalogo();
+
+    html.window.history.pushState({'catalogo_trap': true}, '', html.window.location.href);
+    _popStateSub = html.window.onPopState.listen((event) {
+      if (_saindoConfirmado) return;
+      if (Navigator.of(context).canPop()) return;
+
+      html.window.history.pushState({'catalogo_trap': true}, '', html.window.location.href);
+      _confirmarSaida();
+    });
   }
 
   @override
   void dispose() {
+    _popStateSub?.cancel();
     _searchController.dispose();
     _loaderController.dispose();
     super.dispose();
+  }
+
+  Future<void> _confirmarSaida() async {
+    if (_dialogSaidaAberto || !mounted) return;
+    _dialogSaidaAberto = true;
+
+    final corTema = _catalogo != null
+        ? _hexToColor(_catalogo!['cor_tema'] ?? '#4A0E4E')
+        : const Color(0xFF4A0E4E);
+
+    final sair = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Icon(Icons.exit_to_app, color: corTema),
+            const SizedBox(width: 8),
+            const Text(
+              'Sair do catálogo?',
+              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Tem certeza que deseja sair agora?',
+          style: TextStyle(color: Colors.black54, fontSize: 15),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Sim, sair', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    _dialogSaidaAberto = false;
+
+    if (sair == true) {
+      _saindoConfirmado = true;
+      _popStateSub?.cancel();
+      SystemNavigator.pop();
+      html.window.history.go(-2);
+      html.window.close();
+    }
   }
 
   Color _hexToColor(String hex) {
