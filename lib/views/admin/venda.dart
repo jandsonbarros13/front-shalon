@@ -1150,9 +1150,10 @@ class _VendaPageState extends State<VendaPage> {
     }
 
     if (_carrinho.isEmpty) return;
+    bool erroFormaPagamento = false;
 
     bool isMobileModal = MediaQuery.of(context).size.width < 800;
-    String formaSelecionada = 'Dinheiro';
+    String? formaSelecionada;
     final valorRecebidoController = TextEditingController(text: _totalGeral.toStringAsFixed(2));
 
     showDialog(
@@ -1181,10 +1182,12 @@ class _VendaPageState extends State<VendaPage> {
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
                       value: formaSelecionada,
+                      hint: Text('Selecione a forma de pagamento...', style: TextStyle(color: textSecColor)),
                       dropdownColor: isDark ? const Color(0xFF1E1E2C) : Colors.white,
                       style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
                       decoration: InputDecoration(
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        errorText: erroFormaPagamento ? 'Obrigatório selecionar!' : null,
                       ),
                       items: const [
                         DropdownMenuItem(value: 'Dinheiro', child: Text('💵 DINHEIRO')),
@@ -1194,7 +1197,8 @@ class _VendaPageState extends State<VendaPage> {
                       ],
                       onChanged: (val) {
                         setDialogState(() {
-                          formaSelecionada = val ?? 'Dinheiro';
+                          formaSelecionada = val;
+                          erroFormaPagamento = false;
                         });
                       },
                     ),
@@ -1243,6 +1247,10 @@ class _VendaPageState extends State<VendaPage> {
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.green, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
                   onPressed: () async {
+                    if (formaSelecionada == null) {
+                      setDialogState(() => erroFormaPagamento = true);
+                      return;
+                    }
                     Navigator.pop(context);
                     setState(() => _buscando = true);
 
@@ -1263,7 +1271,7 @@ class _VendaPageState extends State<VendaPage> {
                       'cliente_email': eCliente,
                       'tipo_entrega': 'Balcao',
                       'status': 'Finalizado',
-                      'forma_pagamento': formaSelecionada,
+                      'forma_pagamento': formaSelecionada!,
                       'desconto': _descontoVenda,
                       'valor_total': _totalGeral,
                       'itens': listaItensMapeados,
@@ -1276,7 +1284,7 @@ class _VendaPageState extends State<VendaPage> {
                     if (resposta['success'] == true || resposta['id'] != null) {
                       final String idVendaCriada = (resposta['id'] ?? 'NF').toString();
                       _mensagemPopup('Venda salva com sucesso!', Colors.green);
-                      _abrirModalConfirmacaoCupom(idVendaCriada, nCliente, tCliente, formaSelecionada);
+                      _abrirModalConfirmacaoCupom(idVendaCriada, nCliente, tCliente, formaSelecionada!);
                     } else {
                       _mensagemPopup(resposta['message'] ?? 'Erro ao salvar venda.', Colors.red);
                       _focoCodigo.requestFocus();
