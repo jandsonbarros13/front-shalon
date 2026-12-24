@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:acaiteria_front/features/auth/services/produto_service.dart';
 import 'package:acaiteria_front/features/auth/services/vendas_service.dart';
-import 'package:acaiteria_front/features/auth/services/caixa_service.dart'; 
+import 'package:acaiteria_front/features/auth/services/caixa_service.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -20,7 +20,7 @@ class VendaPage extends StatefulWidget {
 class _VendaPageState extends State<VendaPage> {
   final _produtoService = ProdutoService();
   final _vendasService = VendasService();
-  final _caixaService = CaixaService(); 
+  final _caixaService = CaixaService();
 
   final _codigoInputController = TextEditingController();
   final _quantidadeController = TextEditingController(text: '1.000');
@@ -29,16 +29,16 @@ class _VendaPageState extends State<VendaPage> {
   final _emailClienteController = TextEditingController();
   final _focoCodigo = FocusNode();
 
-  List<Map<String, dynamic>> _carrinho = [];
+  List<dynamic> _carrinho = [];
   Map<String, dynamic>? _produtoUltimoLancado;
-  
+
   bool _buscando = false;
   bool _carregandoCaixa = true;
-  bool _isCaixaAberto = false; 
-  
+  bool _isCaixaAberto = false;
+
   double _descontoVenda = 0.0;
-  
-  final ValueNotifier<bool> _isDarkModeNotifier = ValueNotifier<bool>(true); 
+
+  final ValueNotifier<bool> _isDarkModeNotifier = ValueNotifier<bool>(true);
 
   final FlutterTts _flutterTts = FlutterTts();
   final GlobalKey _keyBusca = GlobalKey();
@@ -50,7 +50,7 @@ class _VendaPageState extends State<VendaPage> {
     "Bem-vindo ao Caixa! Na barra superior, digite o nome ou código do produto e aperte a lupa. Escolha a quantidade e clique em Lançar.",
     "Aqui ficam os itens do pedido. Você pode alterar as quantidades ou excluir algo que tenha lançado errado.",
     "Coloque os dados do cliente para novidades! Você também pode aplicar descontos, cancelar itens ou lançar um Valor Avulso.",
-    "Tudo certo? Confira o total e clique em Finalizar Venda para escolher a forma de pagamento e fechar o pedido!"
+    "Tudo certo? Confira o total e clique em Ir para Pagamento para escolher a forma de pagamento e fechar o pedido!"
   ];
 
   bool get isDark => _isDarkModeNotifier.value;
@@ -413,10 +413,10 @@ class _VendaPageState extends State<VendaPage> {
 
     if (category.contains('montados') || category.contains('açai') || category.contains('açaí') || nome.contains('açai') || nome.contains('cupuaçu')) {
       setState(() => _buscando = true);
-      
+
       final resAdicionais = await _produtoService.buscarProdutos(1, limit: 100, semFoto: false);
       final List<dynamic> todosProdutos = resAdicionais['produtos'] ?? [];
-      
+
       final adicionaisDisponiveis = todosProdutos.where((p) {
         final cat = (p['category'] ?? p['Category'] ?? '').toString().toLowerCase();
         return cat.contains('adicional') || cat.contains('adicionais');
@@ -502,10 +502,10 @@ class _VendaPageState extends State<VendaPage> {
   }
 
   void _abrirModalMontagemAcai(dynamic acaiBase, List<dynamic> adicionais, double qtdInicial) {
-    List<Map<String, dynamic>> adicionaisEscolhidos = [];
+    List<dynamic> adicionaisEscolhidos = [];
     final pesoBaseController = TextEditingController(text: qtdInicial.toStringAsFixed(3).replaceAll('.', ','));
     int maxGratuitos = int.tryParse(acaiBase['max_adicionais_gratuitos']?.toString() ?? '0') ?? 0;
-    
+
     bool isMobileModal = MediaQuery.of(context).size.width < 800;
 
     showDialog(
@@ -517,8 +517,8 @@ class _VendaPageState extends State<VendaPage> {
             double qtdProdutosBase = double.tryParse(pesoBaseController.text.replaceAll(',', '.')) ?? 0.0;
             double precoBaseUnitario = double.tryParse((acaiBase['price'] ?? 0).toString()) ?? 0.0;
             double subtotalBase = precoBaseUnitario * qtdProdutosBase;
-            
-            List<Map<String, dynamic>> singleAddons = [];
+
+            List<dynamic> singleAddons = [];
             for (var ad in adicionaisEscolhidos) {
               int count = ad['quantidade'].toInt();
               for (int i = 0; i < count; i++) {
@@ -533,7 +533,7 @@ class _VendaPageState extends State<VendaPage> {
                 subtotalAdicionais += singleAddons[i]['preco'];
               }
             }
-            
+
             double totalDoItemMontado = subtotalBase + subtotalAdicionais;
 
             return Dialog(
@@ -546,7 +546,7 @@ class _VendaPageState extends State<VendaPage> {
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   children: [
-                    isMobileModal 
+                    isMobileModal
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -610,7 +610,7 @@ class _VendaPageState extends State<VendaPage> {
                         ),
                     const SizedBox(height: 16),
                     Expanded(
-                      child: isMobileModal 
+                      child: isMobileModal
                         ? Column(
                             children: [
                               Row(
@@ -665,7 +665,7 @@ class _VendaPageState extends State<VendaPage> {
                                                 InkWell(
                                                   onTap: qtdAtual > 0 ? () {
                                                     setModalState(() {
-                                                      if (qtdAtual <= 1) { adicionaisEscolhidos.removeAt(idxEscolhido); } 
+                                                      if (qtdAtual <= 1) { adicionaisEscolhidos.removeAt(idxEscolhido); }
                                                       else { adicionaisEscolhidos[idxEscolhido]['quantidade'] -= 1; }
                                                     });
                                                   } : null,
@@ -675,7 +675,7 @@ class _VendaPageState extends State<VendaPage> {
                                                 InkWell(
                                                   onTap: () {
                                                     setModalState(() {
-                                                      if (idxEscolhido >= 0) { adicionaisEscolhidos[idxEscolhido]['quantidade'] += 1; } 
+                                                      if (idxEscolhido >= 0) { adicionaisEscolhidos[idxEscolhido]['quantidade'] += 1; }
                                                       else {
                                                         adicionaisEscolhidos.add({
                                                           'id': idAd, 'nome': ad['name'] ?? '', 'preco': precoAd, 'quantidade': 1.0, 'unidade': ad['unidade_medida'] ?? 'Unid',
@@ -750,7 +750,7 @@ class _VendaPageState extends State<VendaPage> {
 
                                           return Card(
                                             elevation: 0,
-                                            color: isDark 
+                                            color: isDark
                                               ? (idx % 2 == 0 ? const Color(0xFF1E1E2C) : const Color(0xFF2A2D3E))
                                               : (idx % 2 == 0 ? Colors.white : const Color(0xFFF8F9FA)),
                                             shape: RoundedRectangleBorder(
@@ -920,23 +920,23 @@ class _VendaPageState extends State<VendaPage> {
     return valor.toStringAsFixed(2).replaceAll('.', ',');
   }
 
-  void _inserirNoCarrinho(dynamic produto, double qtd, List<Map<String, dynamic>> adicionais) {
+  void _inserirNoCarrinho(dynamic produto, double qtd, List<dynamic> adicionais) {
     int maxGratuitos = int.tryParse(produto['max_adicionais_gratuitos']?.toString() ?? '0') ?? 0;
-    
+
     setState(() {
       _produtoUltimoLancado = Map<String, dynamic>.from(produto);
       final idProduto = produto['id'] ?? produto['ID'];
       double precoBaseUnitario = double.tryParse((produto['price'] ?? 0).toString()) ?? 0.0;
-      
+
       double subtotalItemCompleto = precoBaseUnitario * qtd;
 
       String nomeCompleto = '${(produto['name'] ?? '').toString().toUpperCase()} (${qtd.toStringAsFixed(3)} KG)';
-      
+
       if (adicionais.isNotEmpty) {
         final nomesAdicionais = adicionais.map((a) => '${a['quantidade'].toInt()}x ${a['nome']}').join(', ');
         nomeCompleto += ' COM [$nomesAdicionais]';
-        
-        List<Map<String, dynamic>> singleAddons = [];
+
+        List<dynamic> singleAddons = [];
         for (var ad in adicionais) {
           int count = ad['quantidade'].toInt();
           for (int i = 0; i < count; i++) {
@@ -958,10 +958,10 @@ class _VendaPageState extends State<VendaPage> {
         'id': idProduto,
         'nome': nomeCompleto,
         'preco': subtotalItemCompleto,
-        'quantidade': 1.0, 
+        'quantidade': 1.0,
         'image_url': produto['image_url'] ?? '',
       });
-      
+
       _codigoInputController.clear();
       _quantidadeController.text = '1.000';
     });
@@ -970,7 +970,7 @@ class _VendaPageState extends State<VendaPage> {
 
   Future<void> _gerarCupomBalcaoPdf(String idVenda, String cliente, String telefone, String formaPgto) async {
     final pdf = pw.Document();
-    
+
     pw.ImageProvider? logoImage;
     try {
       final ByteData bytes = await rootBundle.load('assets/images/logo.jpg');
@@ -1060,7 +1060,7 @@ class _VendaPageState extends State<VendaPage> {
           autofocus: true,
           style: TextStyle(color: textColor),
           decoration: InputDecoration(
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)), 
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             labelText: 'Valor do Desconto',
             labelStyle: TextStyle(color: textSecColor),
           ),
@@ -1081,7 +1081,7 @@ class _VendaPageState extends State<VendaPage> {
     );
   }
 
-  void _addAoCarrinhoBotoes(Map<String, dynamic> item, double novaQtd) {
+  void _addAoCarrinhoBotoes(dynamic item, double novaQtd) {
     setState(() { item['quantidade'] = novaQtd; });
   }
 
@@ -1096,39 +1096,6 @@ class _VendaPageState extends State<VendaPage> {
   double get _totalGeral {
     double res = _subtotal - _descontoVenda;
     return res < 0 ? 0 : res;
-  }
-
-  void _abrirModalConfirmacaoCupom(String idVenda, String cliente, String telefone, String formaPgto) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: cardColor,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text('Venda Concluída!', style: TextStyle(fontWeight: FontWeight.w900, color: accentColor)),
-          content: Text('Deseja gerar e imprimir o cupom desta venda?', style: TextStyle(color: textColor)),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _limparCaixa();
-              },
-              child: const Text('NÃO', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.green, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-              onPressed: () async {
-                Navigator.pop(context);
-                await _gerarCupomBalcaoPdf(idVenda, cliente, telefone, formaPgto);
-                _limparCaixa();
-              },
-              child: const Text('SIM, IMPRIMIR', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   void _limparCaixa() {
@@ -1150,7 +1117,13 @@ class _VendaPageState extends State<VendaPage> {
     }
 
     if (_carrinho.isEmpty) return;
+
     bool erroFormaPagamento = false;
+    bool vendaConfirmada = false;
+    bool salvandoVenda = false;
+    String idVendaCriada = 'NF';
+    String nClienteSalvo = '';
+    String tClienteSalvo = '';
 
     bool isMobileModal = MediaQuery.of(context).size.width < 800;
     String? formaSelecionada;
@@ -1169,7 +1142,10 @@ class _VendaPageState extends State<VendaPage> {
             return AlertDialog(
               backgroundColor: cardColor,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: Text('FECHAMENTO DE CAIXA', style: TextStyle(fontWeight: FontWeight.w900, color: accentColor)),
+              title: Text(
+                vendaConfirmada ? 'PAGAMENTO CONFIRMADO!' : 'SELECIONE O PAGAMENTO',
+                style: TextStyle(fontWeight: FontWeight.w900, color: vendaConfirmada ? Colors.green : accentColor),
+              ),
               content: SizedBox(
                 width: isMobileModal ? double.infinity : 450,
                 child: Column(
@@ -1195,12 +1171,14 @@ class _VendaPageState extends State<VendaPage> {
                         DropdownMenuItem(value: 'Debito', child: Text('💳 CARTÃO DE DÉBITO')),
                         DropdownMenuItem(value: 'Pix', child: Text('📱 PIX')),
                       ],
-                      onChanged: (val) {
-                        setDialogState(() {
-                          formaSelecionada = val;
-                          erroFormaPagamento = false;
-                        });
-                      },
+                      onChanged: vendaConfirmada
+                          ? null
+                          : (val) {
+                              setDialogState(() {
+                                formaSelecionada = val;
+                                erroFormaPagamento = false;
+                              });
+                            },
                     ),
                     if (formaSelecionada == 'Dinheiro') ...[
                       const SizedBox(height: 24),
@@ -1208,12 +1186,13 @@ class _VendaPageState extends State<VendaPage> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: valorRecebidoController,
+                        enabled: !vendaConfirmada,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: textColor),
                         decoration: InputDecoration(
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)), 
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           prefixText: 'R\$ ',
-                          prefixStyle: TextStyle(color: textSecColor, fontSize: 22, fontWeight: FontWeight.bold)
+                          prefixStyle: TextStyle(color: textSecColor, fontSize: 22, fontWeight: FontWeight.bold),
                         ),
                         onChanged: (text) {
                           setDialogState(() {});
@@ -1223,7 +1202,11 @@ class _VendaPageState extends State<VendaPage> {
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.amber[50], borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.amber.withOpacity(0.5))),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E1E2C) : Colors.amber[50],
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.amber.withOpacity(0.5)),
+                        ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -1238,60 +1221,101 @@ class _VendaPageState extends State<VendaPage> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () { 
-                    Navigator.pop(context); 
-                    _focoCodigo.requestFocus(); 
-                  }, 
-                  child: const Text('VOLTAR', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold))
+                  onPressed: salvandoVenda
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                          if (vendaConfirmada) {
+                            _limparCaixa();
+                          } else {
+                            _focoCodigo.requestFocus();
+                          }
+                        },
+                  child: Text(
+                    vendaConfirmada ? 'FECHAR' : 'VOLTAR',
+                    style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accentColor,
+                    disabledBackgroundColor: Colors.grey.withOpacity(0.25),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onPressed: vendaConfirmada
+                      ? () async {
+                          await _gerarCupomBalcaoPdf(idVendaCriada, nClienteSalvo, tClienteSalvo, formaSelecionada!);
+                          if (context.mounted) Navigator.pop(context);
+                          _limparCaixa();
+                        }
+                      : null,
+                  icon: const Icon(Icons.print, color: Colors.white, size: 18),
+                  label: const Text('IMPRIMIR', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
                 ),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.green, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-                  onPressed: () async {
-                    if (formaSelecionada == null) {
-                      setDialogState(() => erroFormaPagamento = true);
-                      return;
-                    }
-                    Navigator.pop(context);
-                    setState(() => _buscando = true);
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    disabledBackgroundColor: Colors.green.withOpacity(0.3),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onPressed: (vendaConfirmada || salvandoVenda)
+                      ? null
+                      : () async {
+                          if (formaSelecionada == null) {
+                            setDialogState(() => erroFormaPagamento = true);
+                            return;
+                          }
 
-                    final nCliente = _nomeClienteController.text.trim().isEmpty ? 'Consumidor Final' : _nomeClienteController.text.trim();
-                    final tCliente = _telefoneClienteController.text.trim();
-                    final eCliente = _emailClienteController.text.trim();
+                          setDialogState(() => salvandoVenda = true);
 
-                    final listaItensMapeados = _carrinho.map((item) => {
-                      'produto_id': item['id'],
-                      'quantidade': item['quantidade'],
-                      'subtotal': item['preco'],
-                      'nome_avulso': item['nome'],
-                    }).toList();
+                          final nCliente = _nomeClienteController.text.trim().isEmpty
+                              ? 'Consumidor Final'
+                              : _nomeClienteController.text.trim();
+                          final tCliente = _telefoneClienteController.text.trim();
+                          final eCliente = _emailClienteController.text.trim();
 
-                    final dadosVenda = {
-                      'cliente_nome': nCliente,
-                      'cliente_telefone': tCliente,
-                      'cliente_email': eCliente,
-                      'tipo_entrega': 'Balcao',
-                      'status': 'Finalizado',
-                      'forma_pagamento': formaSelecionada!,
-                      'desconto': _descontoVenda,
-                      'valor_total': _totalGeral,
-                      'itens': listaItensMapeados,
-                    };
+                          final listaItensMapeados = _carrinho.map((item) => {
+                            'produto_id': item['id'],
+                            'quantidade': item['quantidade'],
+                            'subtotal': item['preco'],
+                            'nome_avulso': item['nome'],
+                          }).toList();
 
-                    final resposta = await _vendasService.finalizarVendaBalcao(dadosVenda);
+                          final dadosVenda = {
+                            'cliente_nome': nCliente,
+                            'cliente_telefone': tCliente,
+                            'cliente_email': eCliente,
+                            'tipo_entrega': 'Balcao',
+                            'status': 'Finalizado',
+                            'forma_pagamento': formaSelecionada!,
+                            'desconto': _descontoVenda,
+                            'valor_total': _totalGeral,
+                            'itens': listaItensMapeados,
+                          };
 
-                    setState(() => _buscando = false);
+                          final resposta = await _vendasService.finalizarVendaBalcao(dadosVenda);
 
-                    if (resposta['success'] == true || resposta['id'] != null) {
-                      final String idVendaCriada = (resposta['id'] ?? 'NF').toString();
-                      _mensagemPopup('Venda salva com sucesso!', Colors.green);
-                      _abrirModalConfirmacaoCupom(idVendaCriada, nCliente, tCliente, formaSelecionada!);
-                    } else {
-                      _mensagemPopup(resposta['message'] ?? 'Erro ao salvar venda.', Colors.red);
-                      _focoCodigo.requestFocus();
-                    }
-                  },
-                  child: const Text('EMITIR CUPOM', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
-                )
+                          if (resposta['success'] == true || resposta['id'] != null) {
+                            setDialogState(() {
+                              salvandoVenda = false;
+                              vendaConfirmada = true;
+                              idVendaCriada = (resposta['id'] ?? 'NF').toString();
+                              nClienteSalvo = nCliente;
+                              tClienteSalvo = tCliente;
+                            });
+                            _mensagemPopup('Pagamento confirmado! Você já pode imprimir o cupom ou fechar.', Colors.green);
+                          } else {
+                            setDialogState(() => salvandoVenda = false);
+                            _mensagemPopup(resposta['message'] ?? 'Erro ao salvar venda.', Colors.red);
+                          }
+                        },
+                  child: Text(
+                    salvandoVenda ? 'SALVANDO...' : 'CONFIRMAR PAGAMENTO',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
+                  ),
+                ),
               ],
             );
           },
@@ -1422,7 +1446,7 @@ class _VendaPageState extends State<VendaPage> {
       key: _keyCarrinho,
       container: _buildTooltipMascote(showcaseContext, _textosMascote[1], false),
       child: Text(
-        'CAIXA AGUARDANDO LANÇAMENTO...', 
+        'CAIXA AGUARDANDO LANÇAMENTO...',
         style: TextStyle(color: isDark ? Colors.white30 : Colors.grey[400], fontWeight: FontWeight.w900, letterSpacing: isMobile ? 1 : 2, fontSize: isMobile ? 12 : 16),
         textAlign: TextAlign.center,
       ),
@@ -1465,16 +1489,16 @@ class _VendaPageState extends State<VendaPage> {
                   itemCount: _carrinho.length,
                   itemBuilder: (context, idx) {
                     final item = _carrinho[idx];
-                    
+
                     return Container(
                       padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 24, vertical: isMobile ? 12 : 20),
                       decoration: BoxDecoration(
-                        color: isDark 
+                        color: isDark
                           ? (idx % 2 == 0 ? Colors.transparent : const Color(0xFF1E1E2C))
                           : (idx % 2 == 0 ? Colors.transparent : const Color(0xFFF9F9F9)),
                         border: Border(bottom: BorderSide(color: isDark ? Colors.white10 : const Color(0xFFEEEEEE))),
                       ),
-                      child: isMobile 
+                      child: isMobile
                           ? Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -1585,20 +1609,23 @@ class _VendaPageState extends State<VendaPage> {
       container: _buildTooltipMascote(showcaseContext, _textosMascote[3], true),
       child: ElevatedButton.icon(
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFFFFD700),
+          backgroundColor: Colors.green,
           padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : 40, vertical: isMobile ? 20 : 25),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         onPressed: _finalizarVenda,
-        icon: Icon(Icons.check_circle, color: Colors.black, size: isMobile ? 24 : 28),
-        label: Text('FINALIZAR VENDA', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: isMobile ? 16 : 18, letterSpacing: 1)),
+        icon: Icon(Icons.payment, color: Colors.white, size: isMobile ? 24 : 28),
+        label: Text(
+          'IR PARA PAGAMENTO',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: isMobile ? 16 : 18, letterSpacing: 1),
+        ),
       ),
     );
 
     return Container(
       padding: EdgeInsets.all(isMobile ? 20 : 30),
       decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(16), boxShadow: [BoxShadow(color: Colors.black.withOpacity(isDark ? 0.2 : 0.05), blurRadius: 20, offset: const Offset(0, 5))]),
-      child: isMobile 
+      child: isMobile
           ? Column(
               children: [
                 Row(
@@ -1680,8 +1707,8 @@ class _VendaPageState extends State<VendaPage> {
               ),
             ),
           ),
-        
-        if (isMobile) 
+
+        if (isMobile)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: Text('DADOS DO CLIENTE & AÇÕES', style: TextStyle(color: accentColor, fontWeight: FontWeight.w900, fontSize: 16)),
@@ -1690,10 +1717,10 @@ class _VendaPageState extends State<VendaPage> {
         campoNome,
         _buildTextFieldCustomizado(_telefoneClienteController, 'Telefone/WhatsApp', Icons.phone),
         _buildTextFieldCustomizado(_emailClienteController, 'E-mail (Recibos)', Icons.email),
-        
+
         if (!isMobile) const Spacer(),
         if (isMobile) const SizedBox(height: 8),
-        
+
         _itemMenuCustom('LANÇAR VALOR AVULSO', _abrirModalVendaAvulsa, isDark ? Colors.green.withOpacity(0.2) : const Color(0xFFE8F5E9), Colors.green),
         _itemMenuCustom('DESCONTO (R\$)', _abrirDialogDesconto, isDark ? Colors.orange.withOpacity(0.2) : Colors.orange[50]!, Colors.orange),
         _itemMenuCustom('CANCELAR ITEM', () { if (_carrinho.isNotEmpty) setState(() => _carrinho.removeLast()); }, isDark ? Colors.red.withOpacity(0.1) : Colors.red[50]!, Colors.redAccent),
@@ -1728,8 +1755,8 @@ class _VendaPageState extends State<VendaPage> {
                         padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 24, vertical: 12),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: isDark 
-                                ? [const Color(0xFF1E1E2C), const Color(0xFF2A2D3E)] 
+                            colors: isDark
+                                ? [const Color(0xFF1E1E2C), const Color(0xFF2A2D3E)]
                                 : [accentColor, accentColor.withOpacity(0.8)],
                             begin: Alignment.centerLeft,
                             end: Alignment.centerRight,
@@ -1817,7 +1844,7 @@ class _VendaPageState extends State<VendaPage> {
                       ),
 
                       Expanded(
-                        child: _carregandoCaixa 
+                        child: _carregandoCaixa
                           ? Center(child: CircularProgressIndicator(color: accentColor))
                           : isMobile
                             ? SingleChildScrollView(
@@ -1869,7 +1896,7 @@ class _VendaPageState extends State<VendaPage> {
                   ),
                   if (!isMobile)
                     Positioned(
-                      bottom: 180, 
+                      bottom: 180,
                       right: 40,
                       child: GestureDetector(
                         onTap: () => _mostrarMensagemMascote(showcaseContext),
