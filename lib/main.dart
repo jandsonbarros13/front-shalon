@@ -9,6 +9,26 @@ void main() {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
+  Route<dynamic> _criarRota(RouteSettings settings) {
+    final name = settings.name ?? '';
+
+    if (name.startsWith('/catalogo/')) {
+      final partes = name.split('/');
+      if (partes.length >= 3 && partes[2].isNotEmpty) {
+        final chaveUrl = Uri.decodeComponent(partes[2]);
+        return MaterialPageRoute(
+          builder: (context) => CatalogoClientePage(chaveUrl: chaveUrl),
+          settings: settings,
+        );
+      }
+    }
+
+    return MaterialPageRoute(
+      builder: (context) => LoginScreen(),
+      settings: const RouteSettings(name: '/'),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -17,29 +37,10 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         primarySwatch: Colors.purple,
       ),
-      initialRoute: '/',
-      routes: {
-        '/': (context) => LoginScreen(),
+      onGenerateInitialRoutes: (String initialRouteName) {
+        return [_criarRota(RouteSettings(name: initialRouteName))];
       },
-      onGenerateRoute: (settings) {
-        final name = settings.name ?? '';
-
-        if (name.startsWith('/catalogo/')) {
-          final partes = name.split('/');
-          if (partes.length >= 3 && partes[2].isNotEmpty) {
-            final chaveUrl = Uri.decodeComponent(partes[2]);
-            return MaterialPageRoute(
-              builder: (context) => CatalogoClientePage(chaveUrl: chaveUrl),
-              settings: settings,
-            );
-          }
-        }
-        
-        return MaterialPageRoute(
-          builder: (context) => LoginScreen(),
-          settings: settings,
-        );
-      },
+      onGenerateRoute: _criarRota,
     );
   }
 }
