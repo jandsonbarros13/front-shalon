@@ -15,6 +15,7 @@ import 'admin/cadastro_frete_page.dart';
 import 'admin/empresa_tab.dart';
 import 'admin/promocoes_tab.dart';
 import 'admin/cupons_tab.dart';
+import 'admin/precificacao_tab.dart';
 import 'login_screen.dart';
 import 'package:acaiteria_front/features/auth/services/pedido_service.dart';
 
@@ -53,7 +54,8 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
     'Cupons de Desconto',
     'Controle de Usuários',
     'Configuração de Frete',
-    'Dados da Empresa'
+    'Dados da Empresa',
+    'Precificação',
   ];
 
   final List<Widget> _abas = [
@@ -70,6 +72,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
     const UsuariosTab(),
     const CadastroFretePage(),
     const EmpresaTab(),
+    const PrecificacaoTab(),
   ];
 
   @override
@@ -432,7 +435,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
       child: Scaffold(
         key: _scaffoldKey,
         backgroundColor: bgColor,
-        appBar: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].contains(_abaSelecionada)
+        appBar: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].contains(_abaSelecionada)
             ? null
             : AppBar(
                 title: Text(_titulos[_abaSelecionada], style: TextStyle(color: textColor, fontWeight: FontWeight.bold)),
@@ -478,6 +481,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                     _buildItemMenu(Icons.history_toggle_off, 'Histórico de Vendas', 3, accentColor, textColor),
                     _buildItemMenu(Icons.category, 'Controle de Tipos/Categorias', 4, accentColor, textColor),
                     _buildItemMenu(Icons.icecream_outlined, 'Controle de Produtos', 5, accentColor, textColor),
+                    _buildItemMenu(Icons.price_change, 'Precificação', 13, accentColor, textColor),
                     _buildItemMenu(Icons.list_alt, 'Pedidos da Loja', 6, accentColor, textColor),
                     _buildItemMenu(Icons.auto_stories, 'Catálogo Digital', 7, accentColor, textColor),
                     _buildItemMenu(Icons.campaign_outlined, 'Promoções e Banners', 8, accentColor, textColor),
