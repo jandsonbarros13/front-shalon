@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:acaiteria_front/features/auth/services/produto_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -14,6 +15,7 @@ class PrecificacaoTab extends StatefulWidget {
 
 class _PrecificacaoTabState extends State<PrecificacaoTab> {
   final _produtoService = ProdutoService();
+  final _empresaService = EmpresaService();
   final _buscaController = TextEditingController();
   final _valorReajusteController = TextEditingController();
 
@@ -29,6 +31,10 @@ class _PrecificacaoTabState extends State<PrecificacaoTab> {
   final Map<int, double> _precosOriginais = {};
   final Set<int> _produtosAlterados = {};
 
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
+
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isDarkMode = true;
@@ -42,6 +48,7 @@ class _PrecificacaoTabState extends State<PrecificacaoTab> {
   @override
   void initState() {
     super.initState();
+    _carregarDadosEmpresa();
     _carregarProdutos();
   }
 
@@ -53,6 +60,132 @@ class _PrecificacaoTabState extends State<PrecificacaoTab> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
+  }
+
+  void _mostrarMensagemMascote() {
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.all(16),
+          elevation: 0,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            constraints: const BoxConstraints(maxWidth: 600),
+            decoration: BoxDecoration(
+              color: cardColor,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: accentColor, width: 3),
+              boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10, spreadRadius: 2)],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(90, fit: BoxFit.contain),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(16)),
+                        child: Text(
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
+                          "Aqui na Precificação você pode:\n"
+                          "• Reajustar preços em massa por % ou R\$\n"
+                          "• Editar o preço de cada produto direto na lista\n"
+                          "• Usar a Calculadora Rápida ou a Calculadora Completa (com rateio e PDF)\n\n"
+                          "Depois de ajustar, clique em Salvar Alterações!",
+                          style: TextStyle(fontSize: 14, color: textSecColor, height: 1.5, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accentColor,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    ),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Entendi!', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   int _getId(dynamic p) {
@@ -787,7 +920,7 @@ class _PrecificacaoTabState extends State<PrecificacaoTab> {
                                       build: (_) => pw.Column(
                                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                                         children: [
-                                          pw.Text('RELATÓRIO DE PRECIFICAÇÃO - AÇAITERIA SHALOM', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+                                          pw.Text('RELATÓRIO DE PRECIFICAÇÃO - ${_nomeEmpresa.toUpperCase()}', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
                                           pw.SizedBox(height: 8),
                                           pw.Text('Produto: ${nomeCtrl.text} ($catTexto)'),
                                           pw.Divider(),
@@ -969,347 +1102,385 @@ class _PrecificacaoTabState extends State<PrecificacaoTab> {
 
     return Scaffold(
       backgroundColor: bgColor,
-      body: Column(
+      body: Stack(
         children: [
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 24, vertical: 12),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: _isDarkMode
-                    ? [const Color(0xFF1E1E2C), const Color(0xFF2A2D3E)]
-                    : [accentColor, accentColor.withOpacity(0.85)],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-              ),
-              border: Border(bottom: BorderSide(color: accentColor.withOpacity(0.5), width: 2)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.menu, color: Colors.white, size: 28),
-                      onPressed: () {
-                        context.findRootAncestorStateOfType<ScaffoldState>()?.openDrawer();
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'PRECIFICAÇÃO',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: isMobile ? 14 : 18, letterSpacing: 1.2),
-                        ),
-                        const Text(
-                          'CALCULE POR CUSTO OU REAJUSTE EM MASSA',
-                          style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                  ],
+          Column(
+            children: [
+              Container(
+                width: double.infinity,
+                padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 24, vertical: 12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: _isDarkMode
+                        ? [const Color(0xFF1E1E2C), const Color(0xFF2A2D3E)]
+                        : [accentColor, accentColor.withOpacity(0.85)],
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                  ),
+                  border: Border(bottom: BorderSide(color: accentColor.withOpacity(0.5), width: 2)),
                 ),
-                Row(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    if (!isMobile)
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFFFD700),
-                          foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
-                        onPressed: () => _abrirCalculadoraCompleta(),
-                        icon: const Icon(Icons.analytics_outlined, size: 18),
-                        label: const Text('CALCULADORA COMPLETA', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-                      )
-                    else
-                      IconButton(
-                        icon: const Icon(Icons.analytics_outlined, color: Color(0xFFFFD700)),
-                        tooltip: 'Calculadora Completa',
-                        onPressed: () => _abrirCalculadoraCompleta(),
-                      ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      icon: const Icon(Icons.calculate, color: Colors.white),
-                      tooltip: 'Calculadora Rápida',
-                      onPressed: () => _abrirCalculadoraCusto(),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.refresh, color: Colors.white),
-                      tooltip: 'Recarregar',
-                      onPressed: _isSaving ? null : _carregarProdutos,
-                    ),
-                    IconButton(
-                      icon: Icon(_isDarkMode ? Icons.light_mode : Icons.dark_mode, color: Colors.white),
-                      tooltip: 'Alternar Tema',
-                      onPressed: () => setState(() => _isDarkMode = !_isDarkMode),
-                    ),
-                  ],
-                )
-              ],
-            ),
-          ),
-          Expanded(
-            child: _isLoading
-                ? Center(child: CircularProgressIndicator(color: accentColor))
-                : Padding(
-                    padding: EdgeInsets.all(isMobile ? 12 : 24),
-                    child: Column(
+                    Row(
                       children: [
+                        IconButton(
+                          icon: const Icon(Icons.menu, color: Colors.white, size: 28),
+                          onPressed: () {
+                            context.findRootAncestorStateOfType<ScaffoldState>()?.openDrawer();
+                          },
+                        ),
+                        const SizedBox(width: 8),
                         Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
+                          width: 36,
+                          height: 36,
                           decoration: BoxDecoration(
-                            color: cardColor,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: _isDarkMode ? Colors.white10 : Colors.grey[300]!),
-                          ),
-                          child: Wrap(
-                            spacing: 12,
-                            runSpacing: 12,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              SizedBox(
-                                width: isMobile ? double.infinity : 230,
-                                child: TextField(
-                                  controller: _buscaController,
-                                  style: TextStyle(color: textColor),
-                                  decoration: InputDecoration(
-                                    labelText: 'Buscar produto',
-                                    labelStyle: TextStyle(color: textSecColor),
-                                    prefixIcon: Icon(Icons.search, color: accentColor),
-                                    isDense: true,
-                                    filled: true,
-                                    fillColor: bgColor,
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-                                  ),
-                                  onChanged: (v) => setState(() => _termoBusca = v.trim()),
-                                ),
-                              ),
-                              SizedBox(
-                                width: isMobile ? double.infinity : 200,
-                                child: DropdownButtonFormField<String>(
-                                  value: _categoriaSelecionada,
-                                  dropdownColor: cardColor,
-                                  style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
-                                  decoration: InputDecoration(
-                                    labelText: 'Categoria',
-                                    labelStyle: TextStyle(color: textSecColor),
-                                    isDense: true,
-                                    filled: true,
-                                    fillColor: bgColor,
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-                                  ),
-                                  items: _categorias.map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))).toList(),
-                                  onChanged: (v) => setState(() => _categoriaSelecionada = v ?? 'Todas'),
-                                ),
-                              ),
-                              SizedBox(
-                                width: 145,
-                                child: DropdownButtonFormField<String>(
-                                  value: _tipoOperacao,
-                                  dropdownColor: cardColor,
-                                  style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
-                                  decoration: InputDecoration(
-                                    labelText: 'Ação',
-                                    labelStyle: TextStyle(color: textSecColor),
-                                    isDense: true,
-                                    filled: true,
-                                    fillColor: bgColor,
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(value: 'aumentar', child: Text('Aumentar (+)')),
-                                    DropdownMenuItem(value: 'diminuir', child: Text('Diminuir (-)')),
-                                  ],
-                                  onChanged: (v) => setState(() => _tipoOperacao = v ?? 'aumentar'),
-                                ),
-                              ),
-                              SizedBox(
-                                width: 120,
-                                child: DropdownButtonFormField<String>(
-                                  value: _tipoCalculo,
-                                  dropdownColor: cardColor,
-                                  style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
-                                  decoration: InputDecoration(
-                                    labelText: 'Tipo',
-                                    labelStyle: TextStyle(color: textSecColor),
-                                    isDense: true,
-                                    filled: true,
-                                    fillColor: bgColor,
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(value: 'percentual', child: Text('%')),
-                                    DropdownMenuItem(value: 'fixo', child: Text('R\$')),
-                                  ],
-                                  onChanged: (v) => setState(() => _tipoCalculo = v ?? 'percentual'),
-                                ),
-                              ),
-                              SizedBox(
-                                width: 120,
-                                child: TextField(
-                                  controller: _valorReajusteController,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
-                                  decoration: InputDecoration(
-                                    labelText: _tipoCalculo == 'percentual' ? 'Valor (%)' : 'Valor (R\$)',
-                                    labelStyle: TextStyle(color: textSecColor),
-                                    isDense: true,
-                                    filled: true,
-                                    fillColor: bgColor,
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-                                  ),
-                                ),
-                              ),
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: accentColor,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                ),
-                                onPressed: _isSaving ? null : _aplicarReajusteEmMassa,
-                                icon: const Icon(Icons.auto_fix_high, size: 18),
-                                label: const Text('APLICAR NA LISTA', style: TextStyle(fontWeight: FontWeight.bold)),
-                              ),
-                            ],
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                            image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        Expanded(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: cardColor,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: _isDarkMode ? Colors.white10 : Colors.grey[300]!),
-                            ),
-                            child: filtrados.isEmpty
-                                ? Center(child: Text('Nenhum produto encontrado.', style: TextStyle(color: textSecColor)))
-                                : ListView.separated(
-                                    padding: const EdgeInsets.all(12),
-                                    itemCount: filtrados.length,
-                                    separatorBuilder: (_, __) => Divider(color: _isDarkMode ? Colors.white10 : Colors.grey[200]),
-                                    itemBuilder: (context, index) {
-                                      final p = filtrados[index];
-                                      final id = _getId(p);
-                                      final nome = (p['name'] ?? p['Name'] ?? 'Sem nome').toString();
-                                      final cat = (p['category'] ?? p['Category'] ?? '').toString();
-                                      final original = _precosOriginais[id] ?? 0.0;
-                                      final alterado = _produtosAlterados.contains(id);
-                                      final imgUrl = (p['image_url'] ?? p['ImageURL'] ?? '').toString();
-                                      final fotos = imgUrl.split('|||').where((s) => s.isNotEmpty).toList();
-
-                                      return Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                        decoration: BoxDecoration(
-                                          color: alterado ? Colors.green.withOpacity(0.1) : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(10),
-                                          border: alterado ? Border.all(color: Colors.green.withOpacity(0.5)) : null,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            ClipRRect(
-                                              borderRadius: BorderRadius.circular(8),
-                                              child: SizedBox(
-                                                width: 44,
-                                                height: 44,
-                                                child: fotos.isEmpty || fotos.first == 'null'
-                                                    ? Container(color: bgColor, child: Icon(Icons.fastfood, color: textSecColor, size: 20))
-                                                    : (fotos.first.startsWith('data:image')
-                                                        ? Image.memory(base64Decode(fotos.first.split(',')[1]), fit: BoxFit.cover)
-                                                        : Image.network(fotos.first, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.image, color: textSecColor))),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(nome, style: TextStyle(fontWeight: FontWeight.bold, color: textColor, fontSize: 14)),
-                                                  Text(
-                                                    '$cat • Atual: R\$ ${_fmt(original)}',
-                                                    style: TextStyle(color: textSecColor, fontSize: 12),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            IconButton(
-                                              icon: Icon(Icons.calculate_outlined, color: accentColor),
-                                              tooltip: 'Cálculo Rápido',
-                                              onPressed: () => _abrirCalculadoraCusto(produtoId: id, nomeProduto: nome),
-                                            ),
-                                            IconButton(
-                                              icon: const Icon(Icons.analytics_outlined, color: Color(0xFFFFD700)),
-                                              tooltip: 'Calculadora Completa (Custos + Rateio)',
-                                              onPressed: () => _abrirCalculadoraCompleta(produtoId: id, nomeProduto: nome, categoriaProduto: cat),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            SizedBox(
-                                              width: 130,
-                                              child: TextField(
-                                                controller: _precoControllers[id],
-                                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                                textAlign: TextAlign.right,
-                                                style: TextStyle(
-                                                  color: alterado ? Colors.greenAccent : textColor,
-                                                  fontWeight: FontWeight.w900,
-                                                  fontSize: 15,
-                                                ),
-                                                decoration: InputDecoration(
-                                                  prefixText: 'R\$ ',
-                                                  prefixStyle: TextStyle(color: textSecColor, fontWeight: FontWeight.bold),
-                                                  isDense: true,
-                                                  filled: true,
-                                                  fillColor: bgColor,
-                                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-                                                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: accentColor, width: 2)),
-                                                ),
-                                                onChanged: (v) => _marcarAlteracao(id, v),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${_produtosAlterados.length} produto(s) com preço alterado',
-                              style: TextStyle(
-                                color: _produtosAlterados.isNotEmpty ? Colors.greenAccent : textSecColor,
-                                fontWeight: FontWeight.bold,
-                              ),
+                              'PRECIFICAÇÃO',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: isMobile ? 14 : 18, letterSpacing: 1.2),
                             ),
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.green,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              ),
-                              onPressed: (_isSaving || _produtosAlterados.isEmpty) ? null : _salvarAlteracoes,
-                              icon: _isSaving
-                                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                  : const Icon(Icons.save),
-                              label: Text(
-                                _isSaving ? 'SALVANDO...' : 'SALVAR ALTERAÇÕES',
-                                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
-                              ),
+                            const Text(
+                              'CALCULE POR CUSTO OU REAJUSTE EM MASSA',
+                              style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold),
                             ),
                           ],
                         ),
                       ],
                     ),
-                  ),
+                    Row(
+                      children: [
+                        if (!isMobile)
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFFFD700),
+                              foregroundColor: Colors.black,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            onPressed: () => _abrirCalculadoraCompleta(),
+                            icon: const Icon(Icons.analytics_outlined, size: 18),
+                            label: const Text('CALCULADORA COMPLETA', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                          )
+                        else
+                          IconButton(
+                            icon: const Icon(Icons.analytics_outlined, color: Color(0xFFFFD700)),
+                            tooltip: 'Calculadora Completa',
+                            onPressed: () => _abrirCalculadoraCompleta(),
+                          ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          icon: const Icon(Icons.calculate, color: Colors.white),
+                          tooltip: 'Calculadora Rápida',
+                          onPressed: () => _abrirCalculadoraCusto(),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.refresh, color: Colors.white),
+                          tooltip: 'Recarregar',
+                          onPressed: _isSaving ? null : _carregarProdutos,
+                        ),
+                        IconButton(
+                          icon: Icon(_isDarkMode ? Icons.light_mode : Icons.dark_mode, color: Colors.white),
+                          tooltip: 'Alternar Tema',
+                          onPressed: () => setState(() => _isDarkMode = !_isDarkMode),
+                        ),
+                      ],
+                    )
+                  ],
+                ),
+              ),
+              Expanded(
+                child: _isLoading
+                    ? Center(child: CircularProgressIndicator(color: accentColor))
+                    : Padding(
+                        padding: EdgeInsets.all(isMobile ? 12 : 24),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: cardColor,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: _isDarkMode ? Colors.white10 : Colors.grey[300]!),
+                              ),
+                              child: Wrap(
+                                spacing: 12,
+                                runSpacing: 12,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: isMobile ? double.infinity : 230,
+                                    child: TextField(
+                                      controller: _buscaController,
+                                      style: TextStyle(color: textColor),
+                                      decoration: InputDecoration(
+                                        labelText: 'Buscar produto',
+                                        labelStyle: TextStyle(color: textSecColor),
+                                        prefixIcon: Icon(Icons.search, color: accentColor),
+                                        isDense: true,
+                                        filled: true,
+                                        fillColor: bgColor,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                                      ),
+                                      onChanged: (v) => setState(() => _termoBusca = v.trim()),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: isMobile ? double.infinity : 200,
+                                    child: DropdownButtonFormField<String>(
+                                      value: _categoriaSelecionada,
+                                      dropdownColor: cardColor,
+                                      style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+                                      decoration: InputDecoration(
+                                        labelText: 'Categoria',
+                                        labelStyle: TextStyle(color: textSecColor),
+                                        isDense: true,
+                                        filled: true,
+                                        fillColor: bgColor,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                                      ),
+                                      items: _categorias.map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))).toList(),
+                                      onChanged: (v) => setState(() => _categoriaSelecionada = v ?? 'Todas'),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 145,
+                                    child: DropdownButtonFormField<String>(
+                                      value: _tipoOperacao,
+                                      dropdownColor: cardColor,
+                                      style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+                                      decoration: InputDecoration(
+                                        labelText: 'Ação',
+                                        labelStyle: TextStyle(color: textSecColor),
+                                        isDense: true,
+                                        filled: true,
+                                        fillColor: bgColor,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                                      ),
+                                      items: const [
+                                        DropdownMenuItem(value: 'aumentar', child: Text('Aumentar (+)')),
+                                        DropdownMenuItem(value: 'diminuir', child: Text('Diminuir (-)')),
+                                      ],
+                                      onChanged: (v) => setState(() => _tipoOperacao = v ?? 'aumentar'),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 120,
+                                    child: DropdownButtonFormField<String>(
+                                      value: _tipoCalculo,
+                                      dropdownColor: cardColor,
+                                      style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+                                      decoration: InputDecoration(
+                                        labelText: 'Tipo',
+                                        labelStyle: TextStyle(color: textSecColor),
+                                        isDense: true,
+                                        filled: true,
+                                        fillColor: bgColor,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                                      ),
+                                      items: const [
+                                        DropdownMenuItem(value: 'percentual', child: Text('%')),
+                                        DropdownMenuItem(value: 'fixo', child: Text('R\$')),
+                                      ],
+                                      onChanged: (v) => setState(() => _tipoCalculo = v ?? 'percentual'),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 120,
+                                    child: TextField(
+                                      controller: _valorReajusteController,
+                                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                      style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+                                      decoration: InputDecoration(
+                                        labelText: _tipoCalculo == 'percentual' ? 'Valor (%)' : 'Valor (R\$)',
+                                        labelStyle: TextStyle(color: textSecColor),
+                                        isDense: true,
+                                        filled: true,
+                                        fillColor: bgColor,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                                      ),
+                                    ),
+                                  ),
+                                  ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: accentColor,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                    onPressed: _isSaving ? null : _aplicarReajusteEmMassa,
+                                    icon: const Icon(Icons.auto_fix_high, size: 18),
+                                    label: const Text('APLICAR NA LISTA', style: TextStyle(fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Expanded(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: cardColor,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: _isDarkMode ? Colors.white10 : Colors.grey[300]!),
+                                ),
+                                child: filtrados.isEmpty
+                                    ? Center(child: Text('Nenhum produto encontrado.', style: TextStyle(color: textSecColor)))
+                                    : ListView.separated(
+                                        padding: const EdgeInsets.all(12),
+                                        itemCount: filtrados.length,
+                                        separatorBuilder: (_, __) => Divider(color: _isDarkMode ? Colors.white10 : Colors.grey[200]),
+                                        itemBuilder: (context, index) {
+                                          final p = filtrados[index];
+                                          final id = _getId(p);
+                                          final nome = (p['name'] ?? p['Name'] ?? 'Sem nome').toString();
+                                          final cat = (p['category'] ?? p['Category'] ?? '').toString();
+                                          final original = _precosOriginais[id] ?? 0.0;
+                                          final alterado = _produtosAlterados.contains(id);
+                                          final imgUrl = (p['image_url'] ?? p['ImageURL'] ?? '').toString();
+                                          final fotos = imgUrl.split('|||').where((s) => s.isNotEmpty).toList();
+
+                                          return Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                            decoration: BoxDecoration(
+                                              color: alterado ? Colors.green.withOpacity(0.1) : Colors.transparent,
+                                              borderRadius: BorderRadius.circular(10),
+                                              border: alterado ? Border.all(color: Colors.green.withOpacity(0.5)) : null,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                ClipRRect(
+                                                  borderRadius: BorderRadius.circular(8),
+                                                  child: SizedBox(
+                                                    width: 44,
+                                                    height: 44,
+                                                    child: fotos.isEmpty || fotos.first == 'null'
+                                                        ? Container(color: bgColor, child: Icon(Icons.fastfood, color: textSecColor, size: 20))
+                                                        : (fotos.first.startsWith('data:image')
+                                                            ? Image.memory(base64Decode(fotos.first.split(',')[1]), fit: BoxFit.cover)
+                                                            : Image.network(fotos.first, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.image, color: textSecColor))),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(nome, style: TextStyle(fontWeight: FontWeight.bold, color: textColor, fontSize: 14)),
+                                                      Text(
+                                                        '$cat • Atual: R\$ ${_fmt(original)}',
+                                                        style: TextStyle(color: textSecColor, fontSize: 12),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                IconButton(
+                                                  icon: Icon(Icons.calculate_outlined, color: accentColor),
+                                                  tooltip: 'Cálculo Rápido',
+                                                  onPressed: () => _abrirCalculadoraCusto(produtoId: id, nomeProduto: nome),
+                                                ),
+                                                IconButton(
+                                                  icon: const Icon(Icons.analytics_outlined, color: Color(0xFFFFD700)),
+                                                  tooltip: 'Calculadora Completa (Custos + Rateio)',
+                                                  onPressed: () => _abrirCalculadoraCompleta(produtoId: id, nomeProduto: nome, categoriaProduto: cat),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                SizedBox(
+                                                  width: 130,
+                                                  child: TextField(
+                                                    controller: _precoControllers[id],
+                                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                                    textAlign: TextAlign.right,
+                                                    style: TextStyle(
+                                                      color: alterado ? Colors.greenAccent : textColor,
+                                                      fontWeight: FontWeight.w900,
+                                                      fontSize: 15,
+                                                    ),
+                                                    decoration: InputDecoration(
+                                                      prefixText: 'R\$ ',
+                                                      prefixStyle: TextStyle(color: textSecColor, fontWeight: FontWeight.bold),
+                                                      isDense: true,
+                                                      filled: true,
+                                                      fillColor: bgColor,
+                                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                                                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: accentColor, width: 2)),
+                                                    ),
+                                                    onChanged: (v) => _marcarAlteracao(id, v),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '${_produtosAlterados.length} produto(s) com preço alterado',
+                                  style: TextStyle(
+                                    color: _produtosAlterados.isNotEmpty ? Colors.greenAccent : textSecColor,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.green,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  onPressed: (_isSaving || _produtosAlterados.isEmpty) ? null : _salvarAlteracoes,
+                                  icon: _isSaving
+                                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                      : const Icon(Icons.save),
+                                  label: Text(
+                                    _isSaving ? 'SALVANDO...' : 'SALVAR ALTERAÇÕES',
+                                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+            ],
+          ),
+          Positioned(
+            bottom: 92,
+            right: 24,
+            child: GestureDetector(
+              onTap: _mostrarMensagemMascote,
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: accentColor.withOpacity(0.3),
+                      blurRadius: 15,
+                      spreadRadius: 2,
+                      offset: const Offset(0, 5),
+                    )
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(100),
+                  child: _buildMascoteImage(64),
+                ),
+              ),
+            ),
           ),
         ],
       ),

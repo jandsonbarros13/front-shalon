@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:acaiteria_front/features/auth/services/produto_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'cadastro_produto_page.dart';
@@ -15,12 +16,17 @@ class ProdutosTab extends StatefulWidget {
 
 class _ProdutosTabState extends State<ProdutosTab> {
   final _produtoService = ProdutoService();
+  final _empresaService = EmpresaService();
   final _buscaController = TextEditingController();
   List<dynamic> _produtos = [];
   int _totalProdutos = 0;
   bool _loading = true;
   int? _hoveredIndex;
   bool _isDarkMode = true;
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
 
   int _paginaAtual = 1;
   final int _itensPorPagina = 8;
@@ -31,7 +37,7 @@ class _ProdutosTabState extends State<ProdutosTab> {
   final GlobalKey _keyNovo = GlobalKey();
 
   final List<String> _textosMascote = [
-    "Bem-vindo são seus Produtos! Aqui em cima, você pode pesquisar qualquer produto digitando o nome dele.",
+    "Bem-vindo aos seus Produtos! Aqui em cima, você pode pesquisar qualquer produto digitando o nome dele.",
     "Nesta lista ficam os seus produtos. Passe o mouse sobre a foto para ver mais imagens, e use os botões embaixo para adicionar estoque, editar ou excluir.",
     "Para adicionar um novo produto, é só clicar neste botão flutuante amarelo!"
   ];
@@ -47,6 +53,7 @@ class _ProdutosTabState extends State<ProdutosTab> {
   void initState() {
     super.initState();
     _flutterTts.setLanguage("pt-BR");
+    _carregarDadosEmpresa();
     _carregarProdutos();
   }
 
@@ -57,12 +64,70 @@ class _ProdutosTabState extends State<ProdutosTab> {
     super.dispose();
   }
 
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
+  }
+
   Future<void> _carregarProdutos({String nome = '', bool isBusca = false}) async {
     if (isBusca) _paginaAtual = 1;
     setState(() => _loading = true);
-    
+
     final resultado = await _produtoService.buscarProdutos(_paginaAtual, nome: nome, limit: _itensPorPagina);
-    
+
     if (!mounted) return;
 
     setState(() {
@@ -110,10 +175,10 @@ class _ProdutosTabState extends State<ProdutosTab> {
               if (estoqueCtrl.text.isNotEmpty) {
                 int qtdNova = int.tryParse(estoqueCtrl.text) ?? 0;
                 int qtdAtual = int.tryParse((produto['estoque'] ?? produto['Estoque'] ?? 0).toString()) ?? 0;
-                
+
                 produto['estoque'] = qtdAtual + qtdNova;
                 await _produtoService.editarProduto(produto['id'] ?? produto['ID'], produto);
-                
+
                 if (mounted) {
                   Navigator.pop(context);
                   _carregarProdutos(nome: _buscaController.text);
@@ -210,11 +275,7 @@ class _ProdutosTabState extends State<ProdutosTab> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -288,10 +349,9 @@ class _ProdutosTabState extends State<ProdutosTab> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -299,7 +359,7 @@ class _ProdutosTabState extends State<ProdutosTab> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[100], borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Aqui é o seu cardápio. Você pode:\n"
                           "• Buscar e visualizar todos os produtos\n"
                           "• Adicionar estoque rapidamente\n"
@@ -425,7 +485,7 @@ class _ProdutosTabState extends State<ProdutosTab> {
   Widget build(BuildContext context) {
     final larguraTela = MediaQuery.of(context).size.width;
     final isMobile = larguraTela < 600;
-    
+
     int colunasGrid = 1;
     double proporcaoCard = 1.05;
 
@@ -471,13 +531,13 @@ class _ProdutosTabState extends State<ProdutosTab> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(color: accentColor, width: 2),
-                    image: const DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                    image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'CONTROLE DE PRODUTOS', 
+                    'CONTROLE DE PRODUTOS',
                     style: TextStyle(color: textColor, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -536,7 +596,7 @@ class _ProdutosTabState extends State<ProdutosTab> {
                     const SizedBox(height: 8),
                     Text('Gerencie os produtos da loja, adicione estoque e ajuste preços.', style: TextStyle(color: textSecColor, fontSize: 15)),
                     const SizedBox(height: 24),
-                    
+
                     _buildHeader(showcaseContext),
 
                     const SizedBox(height: 24),
@@ -580,7 +640,7 @@ class _ProdutosTabState extends State<ProdutosTab> {
                                             child: AnimatedContainer(
                                               duration: const Duration(milliseconds: 200),
                                               transform: isHovered && !isMobile
-                                                  ? (Matrix4.identity()..translate(0, -6, 0)) 
+                                                  ? (Matrix4.identity()..translate(0, -6, 0))
                                                   : Matrix4.identity(),
                                               child: Card(
                                                 color: cardColor,
@@ -600,7 +660,7 @@ class _ProdutosTabState extends State<ProdutosTab> {
                                                           Container(
                                                             width: double.infinity,
                                                             color: isDark ? const Color(0xFF1E1E2C) : const Color(0xFFF5F5F5),
-                                                            child: CarrosselFotosWidget(fotos: fotos),
+                                                            child: CarrosselFotosWidget(fotos: fotos, fallbackLogo: _obterLogoProvider()),
                                                           ),
                                                           Positioned(
                                                             top: 8,
@@ -735,17 +795,7 @@ class _ProdutosTabState extends State<ProdutosTab> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(100),
-                      child: Image.asset(
-                        'assets/images/mascote_acenando.gif',
-                        width: 70,
-                        height: 70,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 70, height: 70,
-                          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                          child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                        ),
-                      ),
+                      child: _buildMascoteImage(70),
                     ),
                   ),
                 ),
@@ -760,7 +810,8 @@ class _ProdutosTabState extends State<ProdutosTab> {
 
 class CarrosselFotosWidget extends StatefulWidget {
   final List<String> fotos;
-  const CarrosselFotosWidget({super.key, required this.fotos});
+  final ImageProvider? fallbackLogo;
+  const CarrosselFotosWidget({super.key, required this.fotos, this.fallbackLogo});
 
   @override
   State<CarrosselFotosWidget> createState() => _CarrosselFotosWidgetState();
@@ -834,8 +885,8 @@ class _CarrosselFotosWidgetState extends State<CarrosselFotosWidget> {
   @override
   Widget build(BuildContext context) {
     if (_processedImages.isEmpty) {
-      return Image.asset(
-        'assets/images/logo.jpg',
+      return Image(
+        image: widget.fallbackLogo ?? const AssetImage('assets/images/logo.jpg'),
         fit: BoxFit.cover,
       );
     }

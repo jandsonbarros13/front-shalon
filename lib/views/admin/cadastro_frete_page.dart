@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:acaiteria_front/features/auth/services/frete_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -12,9 +14,14 @@ class CadastroFretePage extends StatefulWidget {
 
 class _CadastroFretePageState extends State<CadastroFretePage> {
   final _freteService = FreteService();
+  final _empresaService = EmpresaService();
   bool _carregando = true;
   List<dynamic> _bairros = [];
   bool _isDarkMode = true;
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
 
   final FlutterTts _flutterTts = FlutterTts();
   final GlobalKey _keyLista = GlobalKey();
@@ -34,6 +41,7 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
   void initState() {
     super.initState();
     _flutterTts.setLanguage("pt-BR");
+    _carregarDadosEmpresa();
     _buscarDadosDoBanco();
   }
 
@@ -41,6 +49,64 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
   void dispose() {
     _flutterTts.stop();
     super.dispose();
+  }
+
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
   }
 
   Future<void> _buscarDadosDoBanco() async {
@@ -68,7 +134,7 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
           decoration: InputDecoration(
-            labelText: 'Valor da Entrega (R\$)', 
+            labelText: 'Valor da Entrega (R\$)',
             labelStyle: TextStyle(color: textSecColor),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: isDark ? Colors.white24 : Colors.grey[300]!), borderRadius: BorderRadius.circular(10)),
@@ -77,7 +143,7 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context), 
+            onPressed: () => Navigator.pop(context),
             child: const Text('Cancelar', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold))
           ),
           ElevatedButton(
@@ -147,11 +213,7 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -225,10 +287,9 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -236,7 +297,7 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[100], borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Aqui você gerencia todos os valores de entrega da loja para a cidade.\n\n"
                           "Quer fazer um Tour Guiado rápido para ver como ajustar?",
                           style: TextStyle(fontSize: 14, color: textSecColor, height: 1.5, fontWeight: FontWeight.w500),
@@ -319,13 +380,13 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(color: accentColor, width: 2),
-                    image: const DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                    image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'CONFIGURAÇÃO DE FRETE', 
+                    'CONFIGURAÇÃO DE FRETE',
                     style: TextStyle(color: textColor, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -427,12 +488,12 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
                                               borderRadius: BorderRadius.circular(12)
                                             ),
                                             child: Icon(
-                                              Icons.delivery_dining, 
+                                              Icons.delivery_dining,
                                               color: ativo ? Colors.indigoAccent : Colors.grey,
                                             ),
                                           ),
                                           title: Text(
-                                            bairro['bairro'] ?? '', 
+                                            bairro['bairro'] ?? '',
                                             style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 15,
@@ -445,7 +506,7 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
                                             child: Text(
                                               ativo ? 'Taxa: R\$ ${taxa.toStringAsFixed(2).replaceAll('.', ',')}' : 'Entrega Desativada para este Bairro',
                                               style: TextStyle(
-                                                fontWeight: FontWeight.bold, 
+                                                fontWeight: FontWeight.bold,
                                                 fontSize: 13,
                                                 color: ativo ? accentColor : Colors.redAccent,
                                               ),
@@ -498,17 +559,7 @@ class _CadastroFretePageState extends State<CadastroFretePage> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(100),
-                      child: Image.asset(
-                        'assets/images/mascote_acenando.gif',
-                        width: 70,
-                        height: 70,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 70, height: 70,
-                          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                          child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                        ),
-                      ),
+                      child: _buildMascoteImage(70),
                     ),
                   ),
                 ),

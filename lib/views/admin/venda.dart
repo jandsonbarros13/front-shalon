@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:acaiteria_front/features/auth/services/produto_service.dart';
 import 'package:acaiteria_front/features/auth/services/vendas_service.dart';
 import 'package:acaiteria_front/features/auth/services/caixa_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -21,6 +22,7 @@ class _VendaPageState extends State<VendaPage> {
   final _produtoService = ProdutoService();
   final _vendasService = VendasService();
   final _caixaService = CaixaService();
+  final _empresaService = EmpresaService();
 
   final _codigoInputController = TextEditingController();
   final _quantidadeController = TextEditingController(text: '1.000');
@@ -31,6 +33,10 @@ class _VendaPageState extends State<VendaPage> {
 
   List<dynamic> _carrinho = [];
   Map<String, dynamic>? _produtoUltimoLancado;
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'AÇAITERIA SHALOM';
 
   bool _buscando = false;
   bool _carregandoCaixa = true;
@@ -63,6 +69,7 @@ class _VendaPageState extends State<VendaPage> {
   @override
   void initState() {
     super.initState();
+    _carregarDadosEmpresa();
     _verificarStatusCaixa();
     _flutterTts.setLanguage("pt-BR");
   }
@@ -78,6 +85,64 @@ class _VendaPageState extends State<VendaPage> {
     _isDarkModeNotifier.dispose();
     _flutterTts.stop();
     super.dispose();
+  }
+
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
   }
 
   Future<void> _verificarStatusCaixa() async {
@@ -129,11 +194,7 @@ class _VendaPageState extends State<VendaPage> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -209,10 +270,9 @@ class _VendaPageState extends State<VendaPage> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 80, height: 80, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(80, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -220,7 +280,7 @@ class _VendaPageState extends State<VendaPage> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[100], borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Neste Frente de Caixa (PDV) você pode:\n"
                           "• Buscar produtos e lançar no pedido\n"
                           "• Fazer Lançamento Avulso para vendas rápidas\n"
@@ -991,7 +1051,7 @@ class _VendaPageState extends State<VendaPage> {
                     : pw.SizedBox.shrink(),
               ),
               pw.SizedBox(height: 4),
-              pw.Center(child: pw.Text('AÇAITERIA SHALOM', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
+              pw.Center(child: pw.Text(_nomeEmpresa.toUpperCase(), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
               pw.Center(child: pw.Text('VENDA DE BALCÃO (PDV)', style: const pw.TextStyle(fontSize: 9))),
               pw.SizedBox(height: 6),
               pw.Text('CUPOM DOC #$idVenda', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
@@ -1703,7 +1763,7 @@ class _VendaPageState extends State<VendaPage> {
                 shape: BoxShape.circle,
                 boxShadow: [BoxShadow(color: accentColor.withOpacity(0.3), blurRadius: 15, spreadRadius: 1)],
                 border: Border.all(color: accentColor, width: 3),
-                image: const DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
               ),
             ),
           ),
@@ -1793,7 +1853,7 @@ class _VendaPageState extends State<VendaPage> {
                                         boxShadow: [
                                           BoxShadow(color: Colors.white.withOpacity(0.3), blurRadius: 8, spreadRadius: 1)
                                         ],
-                                        image: const DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                                        image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                                       ),
                                     ),
                                   ],
@@ -1802,7 +1862,7 @@ class _VendaPageState extends State<VendaPage> {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text('AÇAITERIA SHALOM', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: isMobile ? 14 : 16), overflow: TextOverflow.ellipsis),
+                                        Text(_nomeEmpresa.toUpperCase(), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: isMobile ? 14 : 16), overflow: TextOverflow.ellipsis),
                                         const Text('PONTO DE VENDA (PDV)', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, letterSpacing: 2, fontSize: 10)),
                                       ],
                                     ),
@@ -1914,17 +1974,7 @@ class _VendaPageState extends State<VendaPage> {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(100),
-                            child: Image.asset(
-                              'assets/images/mascote_acenando.gif',
-                              width: 80,
-                              height: 80,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => Container(
-                                width: 80, height: 80,
-                                decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                                child: const Icon(Icons.help_outline, color: Colors.white, size: 40),
-                              ),
-                            ),
+                            child: _buildMascoteImage(80),
                           ),
                         ),
                       ),

@@ -1,11 +1,14 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:http/http.dart' as http;
 import 'package:showcaseview/showcaseview.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:acaiteria_front/features/auth/services/caixa_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 
 class CaixaTab extends StatefulWidget {
   const CaixaTab({super.key});
@@ -16,22 +19,27 @@ class CaixaTab extends StatefulWidget {
 
 class _CaixaTabState extends State<CaixaTab> {
   final CaixaService _caixaService = CaixaService();
-  
+  final EmpresaService _empresaService = EmpresaService();
+
   bool _isLoading = true;
   bool _isCaixaAberto = false;
-  
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
+
   double _saldoInicial = 0.0;
   double _totalDinheiro = 0.0;
   double _totalCartao = 0.0;
   double _totalPix = 0.0;
-  
+
   double _totalSuprimento = 0.0;
   double _totalSangria = 0.0;
-  
+
   bool _isDarkMode = true;
 
   double get _totalVendas => _totalDinheiro + _totalCartao + _totalPix;
-  double get _saldoEmCaixa => _saldoInicial + _totalDinheiro + _totalSuprimento - _totalSangria; 
+  double get _saldoEmCaixa => _saldoInicial + _totalDinheiro + _totalSuprimento - _totalSangria;
 
   bool get isDark => _isDarkMode;
   Color get accentColor => isDark ? const Color(0xFFE040FB) : const Color(0xFF4A0E4E);
@@ -59,6 +67,7 @@ class _CaixaTabState extends State<CaixaTab> {
   void initState() {
     super.initState();
     _flutterTts.setLanguage("pt-BR");
+    _carregarDadosEmpresa();
     _carregarDados();
   }
 
@@ -68,10 +77,68 @@ class _CaixaTabState extends State<CaixaTab> {
     super.dispose();
   }
 
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
+  }
+
   Future<void> _carregarDados() async {
     if (!mounted) return;
     setState(() => _isLoading = true);
-    
+
     try {
       final status = await _caixaService.obterStatusCaixa();
       final historico = await _caixaService.listarHistorico();
@@ -149,11 +216,7 @@ class _CaixaTabState extends State<CaixaTab> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -224,10 +287,9 @@ class _CaixaTabState extends State<CaixaTab> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -235,7 +297,7 @@ class _CaixaTabState extends State<CaixaTab> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[100], borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Esta é a tela de Caixa. Aqui você controla a entrada e saída do dinheiro e fechamentos.\n\n"
                           "Quer fazer um Tour Guiado para ver como funciona?",
                           style: TextStyle(fontSize: 14, color: textSecColor, height: 1.5, fontWeight: FontWeight.w500),
@@ -302,7 +364,7 @@ class _CaixaTabState extends State<CaixaTab> {
 
     showDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog( 
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
@@ -357,7 +419,7 @@ class _CaixaTabState extends State<CaixaTab> {
               if (mounted) setState(() => _isLoading = true);
 
               bool sucesso = await _caixaService.lancarMovimentacao(tipo, v, motivoController.text.trim());
-              
+
               if (sucesso) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$tipo registrada com sucesso!'), backgroundColor: Colors.green));
@@ -397,7 +459,7 @@ class _CaixaTabState extends State<CaixaTab> {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Caixa Fechado com sucesso!'), backgroundColor: Colors.green));
                 }
                 await _carregarDados();
-              }, 
+              },
               child: const Text('Sim, Fechar')
             )
           ],
@@ -434,7 +496,7 @@ class _CaixaTabState extends State<CaixaTab> {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Caixa Aberto!'), backgroundColor: Colors.green));
                 }
                 await _carregarDados();
-              }, 
+              },
               child: const Text('Abrir Caixa', style: TextStyle(fontWeight: FontWeight.bold))
             )
           ],
@@ -445,23 +507,35 @@ class _CaixaTabState extends State<CaixaTab> {
 
   Future<void> _gerarRelatorioCaixaPdf(Map<String, dynamic> caixa) async {
     final pdf = pw.Document();
-    
+
     pw.ImageProvider? logoImage;
     try {
-      final ByteData bytes = await rootBundle.load('assets/images/logo.jpg');
-      logoImage = pw.MemoryImage(bytes.buffer.asUint8List());
+      if (_logoUrl.isNotEmpty) {
+        if (_logoUrl.startsWith('data:image')) {
+          logoImage = pw.MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } else if (_logoUrl.startsWith('http')) {
+          final res = await http.get(Uri.parse(_logoUrl));
+          if (res.statusCode == 200) {
+            logoImage = pw.MemoryImage(res.bodyBytes);
+          }
+        }
+      }
+      if (logoImage == null) {
+        final ByteData bytes = await rootBundle.load('assets/images/logo.jpg');
+        logoImage = pw.MemoryImage(bytes.buffer.asUint8List());
+      }
     } catch (_) {}
 
     final bool aberto = caixa['status'] == 'Aberto';
     final double saldoInicial = double.tryParse(caixa['saldo_inicial']?.toString() ?? '0') ?? 0.0;
     final double saldoFinal = double.tryParse(caixa['saldo_final']?.toString() ?? '0') ?? 0.0;
-    
+
     final double totalSuprimento = double.tryParse(caixa['total_suprimento']?.toString() ?? '0') ?? 0.0;
     final double totalSangria = double.tryParse(caixa['total_sangria']?.toString() ?? '0') ?? 0.0;
     final double totalDinheiro = double.tryParse(caixa['total_dinheiro']?.toString() ?? '0') ?? 0.0;
     final double totalCartao = double.tryParse(caixa['total_cartao']?.toString() ?? '0') ?? 0.0;
     final double totalPix = double.tryParse(caixa['total_pix']?.toString() ?? '0') ?? 0.0;
-    
+
     final double totalVendas = totalDinheiro + totalCartao + totalPix;
     final double saldoEsperado = saldoInicial + totalDinheiro + totalSuprimento - totalSangria;
 
@@ -482,18 +556,18 @@ class _CaixaTabState extends State<CaixaTab> {
                     : pw.SizedBox.shrink(),
               ),
               pw.SizedBox(height: 4),
-              pw.Center(child: pw.Text('AÇAITERIA SHALOM', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
+              pw.Center(child: pw.Text(_nomeEmpresa.toUpperCase(), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
               pw.Center(child: pw.Text('FECHAMENTO DE CAIXA', style: const pw.TextStyle(fontSize: 9))),
               pw.SizedBox(height: 10),
-              
+
               pw.Text('CAIXA #${caixa['id']}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
               pw.Text('Status: ${caixa['status'].toString().toUpperCase()}', style: const pw.TextStyle(fontSize: 10)),
               pw.Divider(borderStyle: pw.BorderStyle.dashed),
-              
+
               pw.Text('Abertura: $abertura', style: const pw.TextStyle(fontSize: 10)),
               pw.Text('Fechamento: $fechamento', style: const pw.TextStyle(fontSize: 10)),
               pw.Divider(borderStyle: pw.BorderStyle.dashed),
-              
+
               pw.Center(child: pw.Text('RESUMO DE VENDAS', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10))),
               pw.SizedBox(height: 4),
               pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('Dinheiro:', style: const pw.TextStyle(fontSize: 10)), pw.Text('R\$ ${totalDinheiro.toStringAsFixed(2).replaceAll('.', ',')}', style: const pw.TextStyle(fontSize: 10))]),
@@ -566,7 +640,7 @@ class _CaixaTabState extends State<CaixaTab> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  title, 
+                  title,
                   style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: isMobile ? 12 : 14),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -575,7 +649,7 @@ class _CaixaTabState extends State<CaixaTab> {
           ),
           SizedBox(height: isMobile ? 8 : 16),
           Text(
-            value, 
+            value,
             style: TextStyle(fontWeight: FontWeight.w900, fontSize: isMobile ? 20 : 28, color: textColor),
             overflow: TextOverflow.ellipsis,
           ),
@@ -592,10 +666,10 @@ class _CaixaTabState extends State<CaixaTab> {
         children: [
           Text(titulo, style: TextStyle(color: isTotal ? textColor : textSecColor, fontWeight: isTotal ? FontWeight.w900 : FontWeight.bold, fontSize: isTotal ? 18 : 14)),
           Text(
-            '${isSubtracao ? "- " : (isTotal ? "" : "+ ")}R\$ ${valor.toStringAsFixed(2).replaceAll('.', ',')}', 
+            '${isSubtracao ? "- " : (isTotal ? "" : "+ ")}R\$ ${valor.toStringAsFixed(2).replaceAll('.', ',')}',
             style: TextStyle(
-              color: isTotal ? accentColor : (isSubtracao ? Colors.redAccent : Colors.green), 
-              fontWeight: FontWeight.w900, 
+              color: isTotal ? accentColor : (isSubtracao ? Colors.redAccent : Colors.green),
+              fontWeight: FontWeight.w900,
               fontSize: isTotal ? 26 : 16
             )
           ),
@@ -672,13 +746,13 @@ class _CaixaTabState extends State<CaixaTab> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(color: accentColor, width: 2),
-                    image: const DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                    image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'GESTÃO DE CAIXA', 
+                    'GESTÃO DE CAIXA',
                     style: TextStyle(color: textColor, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -704,7 +778,7 @@ class _CaixaTabState extends State<CaixaTab> {
                     Icon(_isCaixaAberto ? Icons.lock_open : Icons.lock, color: _isCaixaAberto ? Colors.green : Colors.red, size: 16),
                     const SizedBox(width: 8),
                     Text(
-                      _isCaixaAberto ? 'CAIXA ABERTO' : 'CAIXA FECHADO', 
+                      _isCaixaAberto ? 'CAIXA ABERTO' : 'CAIXA FECHADO',
                       style: TextStyle(color: _isCaixaAberto ? Colors.green : Colors.red, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1)
                     ),
                   ],
@@ -712,7 +786,7 @@ class _CaixaTabState extends State<CaixaTab> {
               )
             ],
           ),
-          body: _isLoading 
+          body: _isLoading
             ? Center(child: CircularProgressIndicator(color: accentColor))
             : Stack(
             children: [
@@ -726,11 +800,11 @@ class _CaixaTabState extends State<CaixaTab> {
                     const SizedBox(height: 4),
                     Text('Acompanhe as movimentações financeiras de hoje.', style: TextStyle(color: textSecColor, fontSize: 14)),
                     const SizedBox(height: 32),
-                    
+
                     Showcase.withWidget(
                       key: _keyResumo,
                       container: _buildTooltipMascote(showcaseContext, _textosMascote[0], false),
-                      child: isMobile 
+                      child: isMobile
                           ? Column(
                               children: [
                                 Row(
@@ -764,11 +838,11 @@ class _CaixaTabState extends State<CaixaTab> {
                     ),
 
                     const SizedBox(height: 32),
-                    
+
                     Showcase.withWidget(
                       key: _keyAcoes,
                       container: _buildTooltipMascote(showcaseContext, _textosMascote[1], false),
-                      child: isMobile 
+                      child: isMobile
                           ? Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -793,7 +867,7 @@ class _CaixaTabState extends State<CaixaTab> {
                     const SizedBox(height: 32),
                     Text('Resumo Físico da Gaveta', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
                     const SizedBox(height: 16),
-                    
+
                     Showcase.withWidget(
                       key: _keyGaveta,
                       container: _buildTooltipMascote(showcaseContext, _textosMascote[2], false),
@@ -808,19 +882,19 @@ class _CaixaTabState extends State<CaixaTab> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             _linhaResumoGaveta('Saldo Inicial (Abertura):', _saldoInicial),
-                            
+
                             Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Divider(color: isDark ? Colors.white10 : Colors.grey[200])),
-                            
+
                             _linhaResumoGaveta('Vendas em Dinheiro:', _totalDinheiro),
-                            
+
                             if (_totalSuprimento > 0)
                               _linhaResumoGaveta('Suprimentos (Entradas):', _totalSuprimento),
-                            
+
                             if (_totalSangria > 0)
                               _linhaResumoGaveta('Sangrias (Retiradas):', _totalSangria, isSubtracao: true),
-                            
+
                             Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Divider(color: isDark ? Colors.white10 : Colors.grey[200])),
-                            
+
                             _linhaResumoGaveta('Total Esperado na Gaveta:', _saldoEmCaixa, isTotal: true),
                           ],
                         ),
@@ -840,7 +914,7 @@ class _CaixaTabState extends State<CaixaTab> {
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: isDark ? Colors.white10 : Colors.grey[200]!),
                         ),
-                        child: _historicoCaixas.isEmpty 
+                        child: _historicoCaixas.isEmpty
                         ? Padding(
                             padding: const EdgeInsets.all(24.0),
                             child: Center(child: Text('Nenhum registro de caixa encontrado.', style: TextStyle(color: textSecColor))),
@@ -853,12 +927,12 @@ class _CaixaTabState extends State<CaixaTab> {
                           itemBuilder: (context, index) {
                             final item = _historicoCaixas[index];
                             final bool aberto = item['status'] == 'Aberto';
-                            
+
                             final double saldoInicial = double.tryParse(item['saldo_inicial']?.toString() ?? '0') ?? 0.0;
                             final double tDinheiro = double.tryParse(item['total_dinheiro']?.toString() ?? '0') ?? 0.0;
                             final double tSup = double.tryParse(item['total_suprimento']?.toString() ?? '0') ?? 0.0;
                             final double tSang = double.tryParse(item['total_sangria']?.toString() ?? '0') ?? 0.0;
-                            
+
                             final double saldoFinal = saldoInicial + tDinheiro + tSup - tSang;
 
                             final String strAbertura = _formatarData(item['data_abertura']);
@@ -972,13 +1046,13 @@ class _CaixaTabState extends State<CaixaTab> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 120), 
+                    const SizedBox(height: 120),
                   ],
                 ),
               ),
 
               Positioned(
-                bottom: 24, 
+                bottom: 24,
                 right: 24,
                 child: GestureDetector(
                   onTap: () => _mostrarMensagemMascote(showcaseContext),
@@ -996,17 +1070,7 @@ class _CaixaTabState extends State<CaixaTab> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(100),
-                      child: Image.asset(
-                        'assets/images/mascote_acenando.gif',
-                        width: 70,
-                        height: 70,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 70, height: 70,
-                          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                          child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                        ),
-                      ),
+                      child: _buildMascoteImage(70),
                     ),
                   ),
                 ),

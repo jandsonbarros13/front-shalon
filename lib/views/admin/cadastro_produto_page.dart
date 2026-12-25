@@ -7,6 +7,7 @@ import 'package:acaiteria_front/core/constants/api_constants.dart';
 import 'package:acaiteria_front/features/auth/services/produto_service.dart';
 import 'package:acaiteria_front/features/auth/services/produto_cache.dart';
 import 'package:acaiteria_front/features/auth/services/imgbb_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -21,9 +22,10 @@ class CadastroProdutoPage extends StatefulWidget {
 
 class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
   final _produtoService = ProdutoService();
+  final _empresaService = EmpresaService();
   final _cache = ProdutoCache();
   final _formKey = GlobalKey<FormState>();
-  
+
   final _nomeController = TextEditingController();
   final _descricaoController = TextEditingController();
   final _precoController = TextEditingController();
@@ -37,8 +39,10 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
   String _unidadeMedida = 'Unidade';
   String _categoria = 'Açai';
   String _tipoBuscaAtiva = 'Adicionais';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
   bool _isSaving = false;
-  bool _loadingDados = false; 
+  bool _loadingDados = false;
   bool _isUploadingImage = false;
   bool _isDarkMode = true;
 
@@ -50,7 +54,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
   final List<int> _produtosComboSelecionadosIds = [];
 
   List<String> _categorias = ['Açai', 'Cremes', 'Adicionais', 'Gelatos', 'Bebidas', 'Combos'];
-  List<Map<String, dynamic>> _listaCategoriasFull = []; 
+  List<dynamic> _listaCategoriasFull = [];
   final List<String> _unidades = ['Unidade', 'Kg', 'Grama'];
 
   final FlutterTts _flutterTts = FlutterTts();
@@ -75,7 +79,52 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
   void initState() {
     super.initState();
     _flutterTts.setLanguage("pt-BR");
+    _carregarDadosEmpresa();
     _inicializarFormulario();
+  }
+
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
   }
 
   Future<void> _inicializarFormulario() async {
@@ -83,12 +132,12 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
 
     if (widget.produtoParaEditar != null) {
       setState(() => _loadingDados = true);
-      
+
       final idStr = widget.produtoParaEditar!['id'] ?? widget.produtoParaEditar!['ID'];
       final int id = int.tryParse(idStr.toString()) ?? 0;
-      
+
       final p = await _produtoService.buscarProdutoPorId(id) ?? widget.produtoParaEditar!;
-      
+
       setState(() {
         _nomeController.text = p['name'] ?? p['Name'] ?? '';
         _descricaoController.text = p['description'] ?? p['Description'] ?? '';
@@ -96,7 +145,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
         _estoqueController.text = (p['estoque'] ?? p['Estoque'] ?? '').toString();
         _maxAdicionaisGratuitosController.text = (p['max_adicionais_gratuitos'] ?? 0).toString();
         _maxCremesGratuitosController.text = (p['max_cremes_gratuitos'] ?? 0).toString();
-        
+
         String catOriginal = p['category'] ?? p['Category'] ?? 'Açai';
         if (!_categorias.contains(catOriginal) && catOriginal.isNotEmpty) {
           _categorias.add(catOriginal);
@@ -129,7 +178,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
             if (val != null) _cremesSelecionadosIds.add(val);
           }
         }
-        
+
         _produtosComboSelecionadosIds.clear();
         if (p['combo_itens_ids'] != null) {
           for (var item in p['combo_itens_ids']) {
@@ -164,8 +213,8 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
       if (response.statusCode == 200) {
         final List<dynamic> dados = jsonDecode(response.body);
         Set<String> catSet = {};
-        List<Map<String, dynamic>> catFull = [];
-        
+        List<dynamic> catFull = [];
+
         for (var item in dados) {
           if (item['nome'] != null) {
             String nomeCat = item['nome'].toString().trim();
@@ -176,7 +225,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
             });
           }
         }
-        
+
         if (mounted) {
           setState(() {
             _listaCategoriasFull = catFull;
@@ -206,7 +255,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
           controller: ctrl,
           style: TextStyle(color: textColor),
           decoration: InputDecoration(
-            hintText: 'Ex: Sobremesas', 
+            hintText: 'Ex: Sobremesas',
             hintStyle: TextStyle(color: textSecColor),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: isDark ? Colors.white24 : Colors.grey[300]!), borderRadius: BorderRadius.circular(10)),
@@ -215,12 +264,12 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx), 
+            onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancelar', style: TextStyle(color: Colors.grey))
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: accentColor, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), 
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
             child: const Text('Adicionar')
           ),
         ],
@@ -230,7 +279,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
 
   Future<void> _executarPesquisaAPI() async {
     final termo = _buscaFiltroController.text.trim();
-    
+
     String catBusca = '';
     if (_categoria.trim().toLowerCase() == 'combos') {
       catBusca = '';
@@ -241,7 +290,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
     setState(() => _loadingDados = true);
 
     final resultado = await _produtoService.buscarProdutos(1, nome: termo, categoria: catBusca, limit: 30);
-    
+
     if (mounted) {
       setState(() {
         _resultadosBusca = resultado['produtos'] ?? [];
@@ -307,11 +356,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -385,10 +430,9 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -396,7 +440,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[100], borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Aqui é onde a mágica acontece. Você pode criar novos produtos, escolher quais adicionais eles têm e ajustar tudo direitinho!\n\n"
                           "Quer fazer um Tour Guiado rápido?",
                           style: TextStyle(fontSize: 14, color: textSecColor, height: 1.5, fontWeight: FontWeight.w500),
@@ -454,19 +498,19 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
   Future<void> _escolherFoto() async {
     final picker = ImagePicker();
     final XFile? pickedFile = await picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
-    
+
     if (pickedFile != null) {
-      setState(() => _isUploadingImage = true); 
-      
+      setState(() => _isUploadingImage = true);
+
       try {
         final bytes = await pickedFile.readAsBytes();
-        final rawBase64 = base64Encode(bytes); 
+        final rawBase64 = base64Encode(bytes);
 
         final urlHospedada = await ImgbbService.uploadImage(rawBase64);
 
         if (urlHospedada != null) {
           setState(() {
-            _fotos.add(urlHospedada); 
+            _fotos.add(urlHospedada);
           });
         } else {
           if (mounted) {
@@ -478,27 +522,25 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
       } catch (e) {
         debugPrint("Erro ao processar a imagem: $e");
       } finally {
-        setState(() => _isUploadingImage = false); 
+        setState(() => _isUploadingImage = false);
       }
     }
   }
 
   Future<void> _salvar() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     setState(() => _isSaving = true);
     String precoLimpo = _precoController.text.replaceAll('R\$', '').trim().replaceAll(',', '.');
 
-    // Validação Dinâmica da Categoria - 100% blindada contra erros de espaço
     bool permiteExtras = false;
     try {
       final catAtualLimpa = _categoria.trim().toLowerCase();
-      
-      // Fallback de segurança para garantir que o Açaí não suma
+
       if (catAtualLimpa == 'açai' || catAtualLimpa == 'acai' || catAtualLimpa == 'cremes') {
         permiteExtras = true;
       }
-      
+
       final catObj = _listaCategoriasFull.firstWhere((c) => c['nome'].toString().trim().toLowerCase() == catAtualLimpa);
       if (catObj['permite_adicionais'] == true || catObj['permite_adicionais'] == 'true' || catObj['permite_adicionais'] == 1) {
         permiteExtras = true;
@@ -518,7 +560,6 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
       'image_url': _fotos.join('|||'),
       'size': '',
       'is_destaque': false,
-      // Salva apenas se a categoria estiver configurada no banco para permitir (ou se for combo)
       'adicionais_ids': permiteExtras ? _adicionaisSelecionadosIds : [],
       'cremes_ids': permiteExtras ? _cremesSelecionadosIds : [],
       'combo_itens_ids': _categoria.trim().toLowerCase() == 'combos' ? _produtosComboSelecionadosIds : [],
@@ -548,24 +589,22 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
   @override
   Widget build(BuildContext context) {
     final bool isEdit = widget.produtoParaEditar != null;
-    
-    // Regras Dinâmicas de Exibição com base no Banco de Dados - BLINDADO
+
     bool isCombo = _categoria.trim().toLowerCase() == 'combos';
     bool permiteExtras = false;
     try {
       final catAtualLimpa = _categoria.trim().toLowerCase();
-      
-      // Segurança extra
+
       if (catAtualLimpa == 'açai' || catAtualLimpa == 'acai' || catAtualLimpa == 'cremes') {
         permiteExtras = true;
       }
-      
+
       final catObj = _listaCategoriasFull.firstWhere((c) => c['nome'].toString().trim().toLowerCase() == catAtualLimpa);
       if (catObj['permite_adicionais'] == true || catObj['permite_adicionais'] == 'true' || catObj['permite_adicionais'] == 1) {
         permiteExtras = true;
       }
     } catch (_) {}
-    
+
     bool showSearchSection = isCombo || permiteExtras;
 
     return ShowCaseWidget(
@@ -576,8 +615,8 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
         return Scaffold(
           backgroundColor: bgColor,
           appBar: AppBar(
-            backgroundColor: cardColor, 
-            foregroundColor: textColor, 
+            backgroundColor: cardColor,
+            foregroundColor: textColor,
             elevation: 1,
             title: Text(isEdit ? 'EDITAR PRODUTO' : 'NOVO PRODUTO', style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16)),
             actions: [
@@ -624,9 +663,9 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                         controller: _nomeController,
                                         style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
                                         decoration: InputDecoration(
-                                          labelText: 'Nome do Produto', 
+                                          labelText: 'Nome do Produto',
                                           labelStyle: TextStyle(color: textSecColor),
-                                          prefixIcon: Icon(Icons.shopping_bag_outlined, color: accentColor), 
+                                          prefixIcon: Icon(Icons.shopping_bag_outlined, color: accentColor),
                                           filled: true,
                                           fillColor: isDark ? const Color(0xFF1E1E2C) : const Color(0xFFF1F3F4),
                                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
@@ -642,9 +681,9 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                               dropdownColor: cardColor,
                                               style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
                                               decoration: InputDecoration(
-                                                labelText: 'Categoria', 
+                                                labelText: 'Categoria',
                                                 labelStyle: TextStyle(color: textSecColor),
-                                                prefixIcon: Icon(Icons.category_outlined, color: accentColor), 
+                                                prefixIcon: Icon(Icons.category_outlined, color: accentColor),
                                                 filled: true,
                                                 fillColor: isDark ? const Color(0xFF1E1E2C) : const Color(0xFFF1F3F4),
                                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
@@ -652,7 +691,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                               items: [
                                                 ..._categorias.map((c) => DropdownMenuItem(value: c, child: Text(c))),
                                                 DropdownMenuItem(
-                                                  value: 'nova_categoria', 
+                                                  value: 'nova_categoria',
                                                   child: Row(children: [Icon(Icons.add_circle_outline, size: 18, color: accentColor), const SizedBox(width: 8), Text('Nova Categoria...', style: TextStyle(color: accentColor, fontWeight: FontWeight.bold))])
                                                 ),
                                               ],
@@ -673,11 +712,11 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                                       _buscaRealizada = false;
                                                     });
                                                   } else {
-                                                    setState(() {}); 
+                                                    setState(() {});
                                                   }
                                                 } else {
-                                                  setState(() { 
-                                                    _categoria = v!; 
+                                                  setState(() {
+                                                    _categoria = v!;
                                                     _buscaFiltroController.clear();
                                                     _resultadosBusca.clear();
                                                     _buscaRealizada = false;
@@ -693,9 +732,9 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                               dropdownColor: cardColor,
                                               style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
                                               decoration: InputDecoration(
-                                                labelText: 'Venda por', 
+                                                labelText: 'Venda por',
                                                 labelStyle: TextStyle(color: textSecColor),
-                                                prefixIcon: Icon(Icons.scale_outlined, color: accentColor), 
+                                                prefixIcon: Icon(Icons.scale_outlined, color: accentColor),
                                                 filled: true,
                                                 fillColor: isDark ? const Color(0xFF1E1E2C) : const Color(0xFFF1F3F4),
                                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
@@ -708,11 +747,11 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                       ),
                                       const SizedBox(height: 16),
                                       TextFormField(
-                                        controller: _descricaoController, 
-                                        maxLines: 2, 
+                                        controller: _descricaoController,
+                                        maxLines: 2,
                                         style: TextStyle(color: textColor),
                                         decoration: InputDecoration(
-                                          labelText: 'Descrição', 
+                                          labelText: 'Descrição',
                                           labelStyle: TextStyle(color: textSecColor),
                                           filled: true,
                                           fillColor: isDark ? const Color(0xFF1E1E2C) : const Color(0xFFF1F3F4),
@@ -728,9 +767,9 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                               style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
                                               decoration: InputDecoration(
-                                                labelText: 'Preço (R\$)', 
+                                                labelText: 'Preço (R\$)',
                                                 labelStyle: TextStyle(color: textSecColor),
-                                                prefixIcon: Icon(Icons.attach_money, color: accentColor), 
+                                                prefixIcon: Icon(Icons.attach_money, color: accentColor),
                                                 filled: true,
                                                 fillColor: isDark ? const Color(0xFF1E1E2C) : const Color(0xFFF1F3F4),
                                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
@@ -746,9 +785,9 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                                               style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
                                               decoration: InputDecoration(
-                                                labelText: 'Estoque', 
+                                                labelText: 'Estoque',
                                                 labelStyle: TextStyle(color: textSecColor),
-                                                prefixIcon: Icon(Icons.inventory_2_outlined, color: accentColor), 
+                                                prefixIcon: Icon(Icons.inventory_2_outlined, color: accentColor),
                                                 filled: true,
                                                 fillColor: isDark ? const Color(0xFF1E1E2C) : const Color(0xFFF1F3F4),
                                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
@@ -762,7 +801,6 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                   ),
                                 ),
                                 const SizedBox(height: 16),
-                                // Campos de Grátis só aparecem se a categoria permitir extras dinamicamente
                                 if (permiteExtras) ...[
                                   Row(
                                     children: [
@@ -803,8 +841,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                   ),
                                   const SizedBox(height: 16),
                                 ],
-                                
-                                // Seção de Pesquisa só aparece se for combo OU se a categoria permitir extras
+
                                 if (showSearchSection) ...[
                                   Divider(color: isDark ? Colors.white10 : Colors.grey[300]),
                                   const SizedBox(height: 8),
@@ -818,7 +855,6 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                           children: [
                                             Text('Pesquisar e Selecionar', style: TextStyle(color: accentColor, fontSize: 14, fontWeight: FontWeight.bold)),
-                                            // Toggle só aparece se permitir extras E não for combo
                                             if (permiteExtras && !isCombo)
                                               ToggleButtons(
                                                 borderRadius: BorderRadius.circular(8),
@@ -848,7 +884,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                                 controller: _buscaFiltroController,
                                                 style: TextStyle(color: textColor),
                                                 decoration: InputDecoration(
-                                                  hintText: isCombo ? 'Buscar itens do combo...' : 'Buscar $_tipoBuscaAtiva...', 
+                                                  hintText: isCombo ? 'Buscar itens do combo...' : 'Buscar $_tipoBuscaAtiva...',
                                                   hintStyle: TextStyle(color: textSecColor),
                                                   filled: true,
                                                   fillColor: isDark ? const Color(0xFF1E1E2C) : const Color(0xFFF1F3F4),
@@ -875,8 +911,8 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                           SizedBox(height: 110, child: Center(child: CircularProgressIndicator(color: accentColor)))
                                         else if (_buscaRealizada || isEdit)
                                           SizedBox(
-                                            height: 300, 
-                                            child: _resultadosBusca.isEmpty 
+                                            height: 300,
+                                            child: _resultadosBusca.isEmpty
                                                 ? Center(child: Text('Nenhum item encontrado na pesquisa.', style: TextStyle(fontSize: 14, color: textSecColor)))
                                                 : Container(
                                                     decoration: BoxDecoration(
@@ -894,7 +930,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                                             itemBuilder: (context, index) {
                                                               final item = _resultadosBusca[index];
                                                               final int id = item['id'] ?? item['ID'];
-                                                              
+
                                                               bool sel = false;
                                                               if (isCombo) {
                                                                 sel = _produtosComboSelecionadosIds.contains(id);
@@ -909,7 +945,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                                               final String imgUrl = item['image_url'] ?? item['ImageURL'] ?? '';
                                                               final List<String> f = imgUrl.split('|||').where((s) => s.isNotEmpty).toList();
 
-                                                              String textoPreco = (!isCombo) 
+                                                              String textoPreco = (!isCombo)
                                                                   ? '+R\$ ${adPreco.toStringAsFixed(2).replaceAll('.', ',')}'
                                                                   : (item['category'] ?? item['Category'] ?? '');
 
@@ -933,7 +969,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                                                         width: 50, height: 50,
                                                                         child: f.isEmpty || f.first == 'null'
                                                                             ? Container(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[200], child: Icon(Icons.fastfood, color: Colors.grey[400]))
-                                                                            : (f.first.startsWith('data:image') 
+                                                                            : (f.first.startsWith('data:image')
                                                                                 ? Image.memory(base64Decode(f.first.split(',')[1]), fit: BoxFit.cover)
                                                                                 : Image.network(f.first, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.broken_image, color: Colors.grey[400])))
                                                                       )
@@ -999,7 +1035,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                                     ),
                                   ),
                                 ],
-                                
+
                                 const SizedBox(height: 16),
                                 Divider(color: isDark ? Colors.white10 : Colors.grey[300]),
                                 const SizedBox(height: 8),
@@ -1081,17 +1117,7 @@ class _CadastroProdutoPageState extends State<CadastroProdutoPage> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(100),
-                      child: Image.asset(
-                        'assets/images/mascote_acenando.gif',
-                        width: 70,
-                        height: 70,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 70, height: 70,
-                          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                          child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                        ),
-                      ),
+                      child: _buildMascoteImage(70),
                     ),
                   ),
                 ),

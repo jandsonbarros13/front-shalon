@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:html' as html; 
+import 'dart:html' as html;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:acaiteria_front/core/constants/api_constants.dart';
 import 'package:acaiteria_front/features/auth/services/vendas_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -20,19 +21,24 @@ class MinhasVendas extends StatefulWidget {
 
 class _MinhasVendasState extends State<MinhasVendas> {
   final _vendasService = VendasService();
+  final _empresaService = EmpresaService();
   final TextEditingController _buscaController = TextEditingController();
-  
+
   List<dynamic> _vendas = [];
   List<dynamic> _vendasFiltradas = [];
   Map<String, dynamic>? _empresaData;
-  
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
+
   bool _loading = true;
   int _paginaAtual = 1;
   bool _temMais = true;
-  bool _isDarkMode = true; 
+  bool _isDarkMode = true;
 
   final List<String> _statusValidos = [
-    'Finalizado', 
+    'Finalizado',
     'Cancelado'
   ];
 
@@ -76,13 +82,61 @@ class _MinhasVendasState extends State<MinhasVendas> {
 
   Future<void> _carregarEmpresa() async {
     try {
-      final response = await http.get(Uri.parse('$_baseUrl/api/empresa'));
-      if (response.statusCode == 200) {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
         setState(() {
-          _empresaData = jsonDecode(response.body);
+          _empresaData = dados;
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
         });
       }
     } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
   }
 
   Future<void> _carregarVendas({bool carregarMais = false}) async {
@@ -97,20 +151,22 @@ class _MinhasVendasState extends State<MinhasVendas> {
       final resultado = await _vendasService.listarVendas(_paginaAtual);
       final listagem = resultado['vendas'] as List? ?? [];
 
-      setState(() {
-        if (carregarMais) {
-          final listaCompleta = [..._vendas, ...listagem];
-          listaCompleta.sort((a, b) => (b['id'] ?? 0).compareTo(a['id'] ?? 0));
-          _vendas = listaCompleta;
-        } else {
-          listagem.sort((a, b) => (b['id'] ?? 0).compareTo(a['id'] ?? 0));
-          _vendas = listagem;
-        }
-        
-        _filtrarVendas(_buscaController.text);
-        _temMais = listagem.length >= 10;
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          if (carregarMais) {
+            final listaCompleta = [..._vendas, ...listagem];
+            listaCompleta.sort((a, b) => (b['id'] ?? 0).compareTo(a['id'] ?? 0));
+            _vendas = listaCompleta;
+          } else {
+            listagem.sort((a, b) => (b['id'] ?? 0).compareTo(a['id'] ?? 0));
+            _vendas = listagem;
+          }
+
+          _filtrarVendas(_buscaController.text);
+          _temMais = listagem.length >= 10;
+          _loading = false;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -202,11 +258,10 @@ class _MinhasVendasState extends State<MinhasVendas> {
     String telLimpo = telefone.replaceAll(RegExp(r'\D'), '');
     if (telLimpo.isEmpty) return;
     if (!telLimpo.startsWith('55') && telLimpo.length >= 10) telLimpo = '55$telLimpo';
-    
+
     final total = double.tryParse((v['valor_total'] ?? 0).toString()) ?? 0.0;
-    final nomeEmpresa = _empresaData?['nome_empresa'] ?? 'Açaiteria';
-    final msg = 'Olá! Agradecemos sua compra na *$nomeEmpresa*.\n\nSua venda/pedido *#${v['id']}* no valor de *R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}* foi registrado com sucesso! 🍇\n\nVolte sempre!';
-    
+    final msg = 'Olá! Agradecemos sua compra na *$_nomeEmpresa*.\n\nSua venda/pedido *#${v['id']}* no valor de *R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}* foi registrado com sucesso! 🍇\n\nVolte sempre!';
+
     final url = 'https://api.whatsapp.com/send?phone=$telLimpo&text=${Uri.encodeComponent(msg)}';
     html.window.open(url, '_blank');
   }
@@ -249,9 +304,9 @@ class _MinhasVendasState extends State<MinhasVendas> {
     if (emailDestino.trim().isEmpty) return;
 
     try {
-      String urlLogo = _empresaData?['logo_url']?.toString() ?? "";
+      String urlLogo = _logoUrl;
 
-      List<Map<String, dynamic>> itensEmail = [];
+      List<dynamic> itensEmail = [];
       final itens = v['itens'] ?? v['items'] as List? ?? [];
       for (var item in itens) {
         itensEmail.add({
@@ -361,11 +416,7 @@ class _MinhasVendasState extends State<MinhasVendas> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -439,10 +490,9 @@ class _MinhasVendasState extends State<MinhasVendas> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -450,7 +500,7 @@ class _MinhasVendasState extends State<MinhasVendas> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[100], borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Esta é a tela de Minhas Vendas do PDV. Aqui você pode:\n"
                           "• Pesquisar vendas por ID ou nome\n"
                           "• Clicar nos três pontinhos para opções rápidas\n"
@@ -518,14 +568,25 @@ class _MinhasVendasState extends State<MinhasVendas> {
     final formaPgto = _formatarFormaPagamento(v['forma_pagamento'] ?? '');
     final itens = v['itens'] ?? v['items'] as List? ?? [];
 
-    String nomeEmpresa = _empresaData?['nome_empresa'] ?? 'AÇAITERIA';
     String telEmpresa = _empresaData?['whatsapp'] ?? '';
     if (telEmpresa.isEmpty) telEmpresa = '(85) 99999-9999';
 
     pw.ImageProvider? logoImage;
     try {
-      final ByteData bytes = await rootBundle.load('assets/images/logo.jpg');
-      logoImage = pw.MemoryImage(bytes.buffer.asUint8List());
+      if (_logoUrl.isNotEmpty) {
+        if (_logoUrl.startsWith('data:image')) {
+          logoImage = pw.MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } else if (_logoUrl.startsWith('http')) {
+          final res = await http.get(Uri.parse(_logoUrl));
+          if (res.statusCode == 200) {
+            logoImage = pw.MemoryImage(res.bodyBytes);
+          }
+        }
+      }
+      if (logoImage == null) {
+        final ByteData bytes = await rootBundle.load('assets/images/logo.jpg');
+        logoImage = pw.MemoryImage(bytes.buffer.asUint8List());
+      }
     } catch (_) {}
 
     pdf.addPage(
@@ -542,7 +603,7 @@ class _MinhasVendasState extends State<MinhasVendas> {
                     : pw.SizedBox.shrink(),
               ),
               pw.SizedBox(height: 4),
-              pw.Center(child: pw.Text(nomeEmpresa.toUpperCase(), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
+              pw.Center(child: pw.Text(_nomeEmpresa.toUpperCase(), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
               pw.Center(child: pw.Text('WhatsApp: $telEmpresa', style: const pw.TextStyle(fontSize: 9))),
               pw.Center(child: pw.Text('REIMPRESSÃO DE CUPOM PDV', style: const pw.TextStyle(fontSize: 8, decoration: pw.TextDecoration.underline))),
               pw.SizedBox(height: 6),
@@ -554,13 +615,13 @@ class _MinhasVendasState extends State<MinhasVendas> {
               pw.Divider(borderStyle: pw.BorderStyle.dashed),
               pw.Center(child: pw.Text('ITENS DO PEDIDO', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9))),
               pw.SizedBox(height: 4),
-              
+
               ...itens.map((item) {
                 final nomeItem = item['nome'] ?? item['product_name'] ?? 'ITEM';
                 final rawQtd = double.tryParse((item['quantidade'] ?? item['quantity'] ?? 1).toString()) ?? 1.0;
                 final subtotalItem = double.tryParse((item['subtotal'] ?? item['price'] ?? 0).toString()) ?? 0.0;
                 final unidade = (item['unidade'] ?? 'Unid').toString();
-                
+
                 String qtdTexto = unidade.toLowerCase() == 'kg'
                     ? '${(rawQtd).toStringAsFixed(3)} kg'
                     : '${rawQtd.toStringAsFixed(0)}x';
@@ -582,7 +643,7 @@ class _MinhasVendasState extends State<MinhasVendas> {
                   ),
                 );
               }),
-              
+
               pw.Divider(borderStyle: pw.BorderStyle.dashed),
               if (desconto > 0)
                 pw.Row(
@@ -640,13 +701,13 @@ class _MinhasVendasState extends State<MinhasVendas> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(color: accentColor, width: 2),
-                    image: const DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                    image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'HISTÓRICO DE VENDAS', 
+                    'HISTÓRICO DE VENDAS',
                     style: TextStyle(color: textColor, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -716,9 +777,9 @@ class _MinhasVendasState extends State<MinhasVendas> {
                                   Icon(Icons.history_toggle_off, size: 64, color: textSecColor.withOpacity(0.5)),
                                   const SizedBox(height: 16),
                                   Text(
-                                    _buscaController.text.isNotEmpty 
+                                    _buscaController.text.isNotEmpty
                                       ? 'Nenhuma venda encontrada para esta pesquisa.'
-                                      : 'Nenhuma venda registrada no PDV ainda.', 
+                                      : 'Nenhuma venda registrada no PDV ainda.',
                                     style: TextStyle(color: textSecColor, fontSize: 16, fontWeight: FontWeight.bold)
                                   ),
                                   const SizedBox(height: 24),
@@ -762,9 +823,9 @@ class _MinhasVendasState extends State<MinhasVendas> {
                                 final cliente = v['cliente_nome'] ?? 'Consumidor Final';
                                 final formaPgto = v['forma_pagamento'] ?? '';
                                 final itens = v['itens'] ?? v['items'] as List? ?? [];
-                                
+
                                 final statusAtual = (v['status'] ?? 'Finalizado').toString();
-                                
+
                                 final statusFormatado = _statusValidos.firstWhere(
                                   (s) => s.toLowerCase() == statusAtual.toLowerCase(),
                                   orElse: () => 'Finalizado'
@@ -809,7 +870,7 @@ class _MinhasVendasState extends State<MinhasVendas> {
                                         )
                                       ],
                                     ),
-                                    trailing: Text('R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}', 
+                                    trailing: Text('R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}',
                                       style: TextStyle(fontWeight: FontWeight.w900, color: accentColor, fontSize: 20)),
                                     children: [
                                       Divider(height: 1, color: isDark ? Colors.white10 : Colors.grey[200]),
@@ -878,7 +939,7 @@ class _MinhasVendasState extends State<MinhasVendas> {
                                                     ),
                                                   ],
                                                 ),
-                                                
+
                                                 Row(
                                                   children: [
                                                     if (statusFormatado != 'Cancelado')
@@ -946,7 +1007,7 @@ class _MinhasVendasState extends State<MinhasVendas> {
                   ),
                 ],
               ),
-              
+
               Positioned(
                 bottom: 24,
                 right: 24,
@@ -966,17 +1027,7 @@ class _MinhasVendasState extends State<MinhasVendas> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(100),
-                      child: Image.asset(
-                        'assets/images/mascote_acenando.gif',
-                        width: 70,
-                        height: 70,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 70, height: 70,
-                          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                          child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                        ),
-                      ),
+                      child: _buildMascoteImage(70),
                     ),
                   ),
                 ),

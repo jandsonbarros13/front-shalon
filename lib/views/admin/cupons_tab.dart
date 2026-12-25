@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:acaiteria_front/core/constants/api_constants.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -15,10 +16,16 @@ class CuponsTab extends StatefulWidget {
 }
 
 class _CuponsTabState extends State<CuponsTab> {
+  final _empresaService = EmpresaService();
+
   List<dynamic> _cupons = [];
   List<dynamic> _catalogos = [];
   bool _isLoading = true;
   bool _isDarkMode = true;
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
 
   final FlutterTts _flutterTts = FlutterTts();
   final GlobalKey _keyNovo = GlobalKey();
@@ -39,6 +46,7 @@ class _CuponsTabState extends State<CuponsTab> {
   void initState() {
     super.initState();
     _flutterTts.setLanguage("pt-BR");
+    _carregarDadosEmpresa();
     _carregarDados();
   }
 
@@ -46,6 +54,64 @@ class _CuponsTabState extends State<CuponsTab> {
   void dispose() {
     _flutterTts.stop();
     super.dispose();
+  }
+
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
   }
 
   void _playAudioForStep(int? index) async {
@@ -79,11 +145,7 @@ class _CuponsTabState extends State<CuponsTab> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -154,10 +216,9 @@ class _CuponsTabState extends State<CuponsTab> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -165,7 +226,7 @@ class _CuponsTabState extends State<CuponsTab> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Nesta tela você cria e controla os Cupons de Desconto!\n\n"
                           "Quer fazer um rápido Tour Guiado?",
                           style: TextStyle(fontSize: 14, color: textSecColor, height: 1.5, fontWeight: FontWeight.w500),
@@ -327,16 +388,16 @@ class _CuponsTabState extends State<CuponsTab> {
   void _abrirFormulario({Map<String, dynamic>? cupom}) {
     final codigoController = TextEditingController(text: cupom?['codigo'] ?? '');
     final descontoController = TextEditingController(text: cupom?['percentual_desconto']?.toString() ?? '');
-    
+
     bool isAtivo = cupom?['ativo'] ?? true;
     DateTime? dataValidade;
     bool isSavingData = false;
-    
+
     List<int> catalogosSelecionados = [];
     if (cupom != null && cupom['catalogos_ids'] != null) {
       catalogosSelecionados = List<int>.from(cupom['catalogos_ids']);
     }
-    
+
     if (cupom?['data_validade'] != null && cupom!['data_validade'].toString().isNotEmpty) {
       dataValidade = DateTime.tryParse(cupom['data_validade']);
     }
@@ -370,7 +431,7 @@ class _CuponsTabState extends State<CuponsTab> {
                         ],
                       ),
                     ),
-                    
+
                     Flexible(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.all(24),
@@ -385,7 +446,7 @@ class _CuponsTabState extends State<CuponsTab> {
                                     style: TextStyle(color: textColor, fontWeight: FontWeight.bold, letterSpacing: 2.0),
                                     textCapitalization: TextCapitalization.characters,
                                     decoration: InputDecoration(
-                                      labelText: 'Código do Cupom', 
+                                      labelText: 'Código do Cupom',
                                       labelStyle: TextStyle(color: textSecColor, letterSpacing: 0),
                                       filled: true,
                                       fillColor: bgColor,
@@ -415,7 +476,7 @@ class _CuponsTabState extends State<CuponsTab> {
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
                               decoration: InputDecoration(
-                                labelText: 'Percentual de Desconto (%)', 
+                                labelText: 'Percentual de Desconto (%)',
                                 labelStyle: TextStyle(color: textSecColor),
                                 filled: true,
                                 fillColor: bgColor,
@@ -424,7 +485,7 @@ class _CuponsTabState extends State<CuponsTab> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            
+
                             Text('Vincular a Catálogos', style: TextStyle(color: textSecColor, fontSize: 13, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
                             Container(
@@ -522,7 +583,7 @@ class _CuponsTabState extends State<CuponsTab> {
                         ),
                       ),
                     ),
-                    
+
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                       decoration: BoxDecoration(border: Border(top: BorderSide(color: _isDarkMode ? Colors.white10 : Colors.grey[200]!))),
@@ -556,7 +617,7 @@ class _CuponsTabState extends State<CuponsTab> {
                                 'catalogos_ids': catalogosSelecionados,
                                 'ativo': isAtivo,
                               }, modalContext, id: cupom?['id']);
-                              
+
                               if (mounted) {
                                 setStateModal(() => isSavingData = false);
                               }
@@ -587,8 +648,8 @@ class _CuponsTabState extends State<CuponsTab> {
         return Scaffold(
           backgroundColor: bgColor,
           appBar: AppBar(
-            backgroundColor: cardColor, 
-            foregroundColor: textColor, 
+            backgroundColor: cardColor,
+            foregroundColor: textColor,
             elevation: 1,
             leading: IconButton(
               icon: Icon(Icons.menu, color: textColor),
@@ -599,7 +660,11 @@ class _CuponsTabState extends State<CuponsTab> {
               children: [
                 Container(
                   width: 35, height: 35,
-                  decoration: const BoxDecoration(shape: BoxShape.circle, image: DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover)),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: accentColor, width: 2),
+                    image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Text('GESTÃO DE CUPONS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16, color: textColor)),
@@ -637,10 +702,10 @@ class _CuponsTabState extends State<CuponsTab> {
                               separatorBuilder: (_, __) => const SizedBox(height: 12),
                               itemBuilder: (context, index) {
                                 final c = _cupons[index];
-                                String validade = c['data_validade'] == null || c['data_validade'].toString().isEmpty 
-                                    ? 'Sem validade' 
+                                String validade = c['data_validade'] == null || c['data_validade'].toString().isEmpty
+                                    ? 'Sem validade'
                                     : 'Válido até ${_formatarDataDisplay(DateTime.tryParse(c['data_validade']))}';
-                                
+
                                 return Container(
                                   decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: _isDarkMode ? Colors.white10 : Colors.transparent)),
                                   child: ListTile(
@@ -728,17 +793,7 @@ class _CuponsTabState extends State<CuponsTab> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(100),
-                      child: Image.asset(
-                        'assets/images/mascote_acenando.gif',
-                        width: 70,
-                        height: 70,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 70, height: 70,
-                          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                          child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                        ),
-                      ),
+                      child: _buildMascoteImage(70),
                     ),
                   ),
                 ),

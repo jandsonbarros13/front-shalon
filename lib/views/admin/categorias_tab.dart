@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../features/auth/services/categoria_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -12,9 +14,14 @@ class CategoriasTab extends StatefulWidget {
 
 class _CategoriasTabState extends State<CategoriasTab> {
   final _categoriaService = CategoriaService();
+  final _empresaService = EmpresaService();
   List<dynamic> _categorias = [];
   bool _isLoading = true;
-  bool _isDarkMode = true; 
+  bool _isDarkMode = true;
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
 
   final FlutterTts _flutterTts = FlutterTts();
   final GlobalKey _keyLista = GlobalKey();
@@ -36,6 +43,7 @@ class _CategoriasTabState extends State<CategoriasTab> {
   void initState() {
     super.initState();
     _flutterTts.setLanguage("pt-BR");
+    _carregarDadosEmpresa();
     _carregarCategorias();
   }
 
@@ -43,6 +51,64 @@ class _CategoriasTabState extends State<CategoriasTab> {
   void dispose() {
     _flutterTts.stop();
     super.dispose();
+  }
+
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
   }
 
   Future<void> _carregarCategorias() async {
@@ -59,9 +125,9 @@ class _CategoriasTabState extends State<CategoriasTab> {
   Future<void> _salvarNovaOrdem() async {
     try {
       List<int> idsOrdenados = _categorias.map((c) => c['id'] as int).toList();
-      
+
       await _categoriaService.atualizarOrdem(idsOrdenados);
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -115,11 +181,7 @@ class _CategoriasTabState extends State<CategoriasTab> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -193,10 +255,9 @@ class _CategoriasTabState extends State<CategoriasTab> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -204,7 +265,7 @@ class _CategoriasTabState extends State<CategoriasTab> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[100], borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Esta é a tela de Categorias. Aqui você organiza seu cardápio criando seções como 'Açaí', 'Bebidas' ou 'Adicionais'.\n\n"
                           "Dica: Você pode segurar e arrastar uma categoria para mudar a ordem em que ela aparece para o cliente!\n\n"
                           "Quer fazer um Tour Guiado para ver como funciona?",
@@ -266,7 +327,7 @@ class _CategoriasTabState extends State<CategoriasTab> {
 
     showDialog(
       context: context,
-      builder: (context) => StatefulBuilder( // StatefulBuilder para atualizar o Switch dentro do Dialog
+      builder: (context) => StatefulBuilder(
         builder: (context, setStateModal) {
           return AlertDialog(
             backgroundColor: cardColor,
@@ -321,13 +382,13 @@ class _CategoriasTabState extends State<CategoriasTab> {
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: accentColor, 
+                  backgroundColor: accentColor,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))
                 ),
                 onPressed: () async {
                   if (nomeController.text.trim().isEmpty) return;
-                  
+
                   Navigator.pop(context);
                   setState(() => _isLoading = true);
 
@@ -367,7 +428,7 @@ class _CategoriasTabState extends State<CategoriasTab> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar', style: TextStyle(color: Colors.grey))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent, 
+              backgroundColor: Colors.redAccent,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))
             ),
@@ -419,13 +480,13 @@ class _CategoriasTabState extends State<CategoriasTab> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(color: accentColor, width: 2),
-                    image: const DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                    image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'CONTROLE DE TIPOS / CATEGORIAS', 
+                    'CONTROLE DE TIPOS / CATEGORIAS',
                     style: TextStyle(color: textColor, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -593,7 +654,7 @@ class _CategoriasTabState extends State<CategoriasTab> {
                     ),
 
               Positioned(
-                bottom: 100, 
+                bottom: 100,
                 right: 24,
                 child: GestureDetector(
                   onTap: () => _mostrarMensagemMascote(showcaseContext),
@@ -611,17 +672,7 @@ class _CategoriasTabState extends State<CategoriasTab> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(100),
-                      child: Image.asset(
-                        'assets/images/mascote_acenando.gif',
-                        width: 70,
-                        height: 70,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 70, height: 70,
-                          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                          child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                        ),
-                      ),
+                      child: _buildMascoteImage(70),
                     ),
                   ),
                 ),

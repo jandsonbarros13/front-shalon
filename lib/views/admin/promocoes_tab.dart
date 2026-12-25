@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:acaiteria_front/core/constants/api_constants.dart';
 import 'package:acaiteria_front/features/auth/services/imgbb_service.dart';
 import 'package:acaiteria_front/features/auth/services/produto_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -17,11 +18,17 @@ class PromocoesTab extends StatefulWidget {
 }
 
 class _PromocoesTabState extends State<PromocoesTab> {
+  final _empresaService = EmpresaService();
+
   List<dynamic> _promocoes = [];
   List<dynamic> _catalogos = [];
   bool _isLoading = true;
   bool _isDarkMode = true;
   final ProdutoService _produtoService = ProdutoService();
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
 
   final FlutterTts _flutterTts = FlutterTts();
   final GlobalKey _keyNovo = GlobalKey();
@@ -42,6 +49,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
   void initState() {
     super.initState();
     _flutterTts.setLanguage("pt-BR");
+    _carregarDadosEmpresa();
     _carregarDados();
   }
 
@@ -49,6 +57,64 @@ class _PromocoesTabState extends State<PromocoesTab> {
   void dispose() {
     _flutterTts.stop();
     super.dispose();
+  }
+
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
   }
 
   void _playAudioForStep(int? index) async {
@@ -82,11 +148,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -157,10 +219,9 @@ class _PromocoesTabState extends State<PromocoesTab> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -168,7 +229,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Aqui é onde criamos as Promoções e Banners do aplicativo.\n\n"
                           "Quer fazer um rápido Tour Guiado?",
                           style: TextStyle(fontSize: 14, color: textSecColor, height: 1.5, fontWeight: FontWeight.w500),
@@ -243,7 +304,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
       if (resCat.statusCode == 200) {
         _catalogos = jsonDecode(resCat.body);
       }
-      
+
       final resPromo = await http.get(Uri.parse('$_baseUrl/api/promocoes'));
       if (resPromo.statusCode == 200) {
         _promocoes = jsonDecode(resPromo.body);
@@ -321,23 +382,23 @@ class _PromocoesTabState extends State<PromocoesTab> {
     final tituloController = TextEditingController(text: promocao?['titulo'] ?? '');
     final descController = TextEditingController(text: promocao?['descricao'] ?? '');
     final buscaProdutoController = TextEditingController();
-    final descontoGeralController = TextEditingController(); 
-    
+    final descontoGeralController = TextEditingController();
+
     final ScrollController scrollListaBusca = ScrollController();
-    
+
     bool isAtiva = promocao?['ativa'] ?? false;
     String imagemUrl = promocao?['imagem_url'] ?? '';
     bool isUploadingImage = false;
     bool isSearchingProducts = false;
-    bool isSavingData = false; 
+    bool isSavingData = false;
     List<dynamic> resultadosBusca = [];
-    
+
     List<int> catalogosSelecionados = [];
     if (promocao != null && promocao['catalogos_ids'] != null) {
       catalogosSelecionados = List<int>.from(promocao['catalogos_ids']);
     }
-    
-    Map<int, Map<String, dynamic>> produtosSelecionados = {};
+
+    Map<int, dynamic> produtosSelecionados = {};
     Map<int, TextEditingController> precosControllers = {};
     Map<int, TextEditingController> descontosControllers = {};
 
@@ -375,14 +436,13 @@ class _PromocoesTabState extends State<PromocoesTab> {
 
     showDialog(
       context: context,
-      useSafeArea: false, 
+      useSafeArea: false,
       builder: (BuildContext modalContext) {
         final screenWidth = MediaQuery.of(modalContext).size.width;
         final bool isMobile = screenWidth < 800;
 
         return StatefulBuilder(
           builder: (context, setStateModal) {
-
             void scrollVerticalBusca(double offset) {
               if (scrollListaBusca.hasClients) {
                 final target = scrollListaBusca.offset + offset;
@@ -397,12 +457,12 @@ class _PromocoesTabState extends State<PromocoesTab> {
             Future<void> escolherFoto() async {
               final picker = ImagePicker();
               final XFile? pickedFile = await picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
-              
+
               if (pickedFile != null) {
-                setStateModal(() => isUploadingImage = true); 
+                setStateModal(() => isUploadingImage = true);
                 try {
                   final bytes = await pickedFile.readAsBytes();
-                  final rawBase64 = base64Encode(bytes); 
+                  final rawBase64 = base64Encode(bytes);
                   final urlHospedada = await ImgbbService.uploadImage(rawBase64);
                   if (urlHospedada != null) {
                     setStateModal(() => imagemUrl = urlHospedada);
@@ -410,7 +470,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                 } catch (e) {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Falha ao subir imagem.'), backgroundColor: Colors.red));
                 } finally {
-                  setStateModal(() => isUploadingImage = false); 
+                  setStateModal(() => isUploadingImage = false);
                 }
               }
             }
@@ -515,7 +575,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                         ],
                       ),
                     ),
-                    
+
                     Expanded(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.all(24),
@@ -527,7 +587,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                               controller: tituloController,
                               style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
                               decoration: InputDecoration(
-                                labelText: 'Título da Promoção', 
+                                labelText: 'Título da Promoção',
                                 labelStyle: TextStyle(color: textSecColor),
                                 filled: true,
                                 fillColor: bgColor,
@@ -541,7 +601,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                               maxLines: 2,
                               style: TextStyle(color: textColor),
                               decoration: InputDecoration(
-                                labelText: 'Descrição / Detalhes', 
+                                labelText: 'Descrição / Detalhes',
                                 labelStyle: TextStyle(color: textSecColor),
                                 filled: true,
                                 fillColor: bgColor,
@@ -549,7 +609,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            
+
                             Text('Vincular a Catálogos', style: TextStyle(color: textSecColor, fontSize: 13, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
                             Container(
@@ -677,15 +737,15 @@ class _PromocoesTabState extends State<PromocoesTab> {
                                         decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: _isDarkMode ? Colors.white24 : Colors.grey[300]!)),
                                         child: ClipRRect(
                                           borderRadius: BorderRadius.circular(12),
-                                          child: imagemUrl.startsWith('data:image') 
+                                          child: imagemUrl.startsWith('data:image')
                                               ? Image.memory(base64Decode(imagemUrl.split(',')[1]), fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.broken_image, color: textSecColor, size: 40))
                                               : Image.network(imagemUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.broken_image, color: textSecColor, size: 40)),
                                         ),
                                       ),
                                       Positioned(
-                                        top: -8, right: 8, 
+                                        top: -8, right: 8,
                                         child: GestureDetector(
-                                          onTap: () => setStateModal(() => imagemUrl = ''), 
+                                          onTap: () => setStateModal(() => imagemUrl = ''),
                                           child: Container(padding: const EdgeInsets.all(6), decoration: const BoxDecoration(color: Colors.redAccent, shape: BoxShape.circle), child: const Icon(Icons.close, color: Colors.white, size: 16))
                                         )
                                       ),
@@ -697,8 +757,8 @@ class _PromocoesTabState extends State<PromocoesTab> {
                                       : InkWell(
                                           onTap: escolherFoto,
                                           child: Container(
-                                            width: 150, height: 150, 
-                                            decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: accentColor.withOpacity(0.3))), 
+                                            width: 150, height: 150,
+                                            decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: accentColor.withOpacity(0.3))),
                                             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.add_a_photo, color: accentColor, size: 36), const SizedBox(height: 8), Text('Enviar Foto', style: TextStyle(color: accentColor, fontSize: 13, fontWeight: FontWeight.bold))])
                                           ),
                                         ),
@@ -748,7 +808,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                                   Align(
                                     alignment: Alignment.centerRight,
                                     child: TextButton.icon(
-                                      onPressed: adicionarTodosOsProdutos, 
+                                      onPressed: adicionarTodosOsProdutos,
                                       icon: const Icon(Icons.playlist_add_check, color: Colors.blueAccent),
                                       label: const Text('Adicionar Todos', style: TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold)),
                                     ),
@@ -781,7 +841,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                                                       width: 40, height: 40,
                                                       child: f.isEmpty || f.first == 'null'
                                                         ? Container(color: bgColor, child: Icon(Icons.fastfood, color: textSecColor, size: 20))
-                                                        : (f.first.startsWith('data:image') 
+                                                        : (f.first.startsWith('data:image')
                                                             ? Image.memory(base64Decode(f.first.split(',')[1]), fit: BoxFit.cover)
                                                             : Image.network(f.first, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.broken_image, color: textSecColor)))
                                                     )
@@ -869,13 +929,13 @@ class _PromocoesTabState extends State<PromocoesTab> {
                                   itemBuilder: (context, index) {
                                     int key = produtosSelecionados.keys.elementAt(index);
                                     var item = produtosSelecionados[key]!;
-                                    
+
                                     final String imgUrl = item['imagem_url'] ?? '';
                                     final List<String> f = imgUrl.split('|||').where((s) => s.isNotEmpty).toList();
 
                                     return Padding(
                                       padding: const EdgeInsets.all(12.0),
-                                      child: isMobile 
+                                      child: isMobile
                                           ? Column(
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
@@ -1041,7 +1101,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                         ),
                       ),
                     ),
-                    
+
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                       decoration: BoxDecoration(
@@ -1069,7 +1129,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
 
                               setStateModal(() => isSavingData = true);
 
-                              List<Map<String, dynamic>> listaProdutos = [];
+                              List<dynamic> listaProdutos = [];
                               produtosSelecionados.forEach((key, value) {
                                 double precoPromo = double.tryParse(precosControllers[key]!.text.replaceAll(',', '.')) ?? value['preco_original'];
                                 double percentual = double.tryParse(descontosControllers[key]!.text.replaceAll(',', '.')) ?? 0.0;
@@ -1090,7 +1150,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                                 'catalogos_ids': catalogosSelecionados,
                                 'produtos': listaProdutos,
                               }, modalContext, id: promocao?['id']);
-                              
+
                               if (mounted) {
                                 setStateModal(() => isSavingData = false);
                               }
@@ -1121,8 +1181,8 @@ class _PromocoesTabState extends State<PromocoesTab> {
         return Scaffold(
           backgroundColor: bgColor,
           appBar: AppBar(
-            backgroundColor: cardColor, 
-            foregroundColor: textColor, 
+            backgroundColor: cardColor,
+            foregroundColor: textColor,
             elevation: 1,
             leading: IconButton(
               icon: Icon(Icons.menu, color: textColor),
@@ -1134,13 +1194,20 @@ class _PromocoesTabState extends State<PromocoesTab> {
                 Container(
                   width: 35,
                   height: 35,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    image: DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                    border: Border.all(color: accentColor, width: 2),
+                    image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text('AÇAITERIA SHALOM BANNER', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16, color: textColor)),
+                Expanded(
+                  child: Text(
+                    '${_nomeEmpresa.toUpperCase()} BANNER',
+                    style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16, color: textColor),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
             actions: [
@@ -1182,7 +1249,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                               itemBuilder: (context, index) {
                                 final p = _promocoes[index];
                                 final img = p['imagem_url']?.toString() ?? '';
-                                
+
                                 String validade = 'Sem limite de validade';
                                 if (p['data_inicio'] != null && p['data_inicio'].toString().isNotEmpty) {
                                   validade = 'A partir de ${_formatarDataDisplay(DateTime.tryParse(p['data_inicio']))}';
@@ -1294,17 +1361,7 @@ class _PromocoesTabState extends State<PromocoesTab> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(100),
-                      child: Image.asset(
-                        'assets/images/mascote_acenando.gif',
-                        width: 70,
-                        height: 70,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 70, height: 70,
-                          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                          child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                        ),
-                      ),
+                      child: _buildMascoteImage(70),
                     ),
                   ),
                 ),

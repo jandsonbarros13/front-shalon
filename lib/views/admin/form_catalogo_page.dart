@@ -8,6 +8,7 @@ import 'package:acaiteria_front/core/constants/api_constants.dart';
 import 'package:acaiteria_front/features/auth/services/catalogo_service.dart';
 import 'package:acaiteria_front/features/auth/services/produto_service.dart';
 import 'package:acaiteria_front/features/auth/services/imgbb_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -23,6 +24,7 @@ class FormCatalogoPage extends StatefulWidget {
 class _FormCatalogoPageState extends State<FormCatalogoPage> {
   final _catalogoService = CatalogoService();
   final _produtoService = ProdutoService();
+  final _empresaService = EmpresaService();
 
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _tituloController = TextEditingController();
@@ -32,6 +34,9 @@ class _FormCatalogoPageState extends State<FormCatalogoPage> {
   String _corTema = '#4A0E4E';
   String _corLetras = '#FFFFFF';
   String _fotoCapa = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
+
   bool _isSaving = false;
   bool _isUploadingCapa = false;
 
@@ -79,6 +84,7 @@ class _FormCatalogoPageState extends State<FormCatalogoPage> {
   void initState() {
     super.initState();
     _flutterTts.setLanguage("pt-BR");
+    _carregarDadosEmpresa();
     if (widget.catalogoParaEditar != null) {
       final cat = widget.catalogoParaEditar!;
       _tituloController.text = cat['titulo'] ?? '';
@@ -102,6 +108,50 @@ class _FormCatalogoPageState extends State<FormCatalogoPage> {
     for (var e in _estoqueControllers.values) { e.dispose(); }
     for (var o in _obsControllers.values) { o.dispose(); }
     super.dispose();
+  }
+
+  Future<void> _carregarDadosEmpresa() async {
+    try {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
+        setState(() {
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Widget _buildMascoteImage(double size, Color corTema, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: corTema),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: corTema),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: corTema),
+    );
   }
 
   Color _hexToColor(String hex) {
@@ -354,11 +404,7 @@ class _FormCatalogoPageState extends State<FormCatalogoPage> {
                   height: 50,
                   decoration: BoxDecoration(color: corTemaDinamica.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: corTemaDinamica),
-                    ),
+                    child: _buildMascoteImage(50, corTemaDinamica),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -432,10 +478,9 @@ class _FormCatalogoPageState extends State<FormCatalogoPage> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: corTemaDinamica),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, corTemaDinamica, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -443,7 +488,7 @@ class _FormCatalogoPageState extends State<FormCatalogoPage> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[100], borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Aqui é onde a mágica acontece. Você pode personalizar as cores, a capa e escolher a dedo os produtos deste catálogo.\n\n"
                           "Quer fazer um Tour Guiado rápido?",
                           style: TextStyle(fontSize: 14, color: textSecColor, height: 1.5, fontWeight: FontWeight.w500),
@@ -998,17 +1043,7 @@ class _FormCatalogoPageState extends State<FormCatalogoPage> {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(100),
-                        child: Image.asset(
-                          'assets/images/mascote_acenando.gif',
-                          width: 70,
-                          height: 70,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => Container(
-                            width: 70, height: 70,
-                            decoration: BoxDecoration(color: corTemaDinamica, shape: BoxShape.circle),
-                            child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                          ),
-                        ),
+                        child: _buildMascoteImage(70, corTemaDinamica),
                       ),
                     ),
                   ),

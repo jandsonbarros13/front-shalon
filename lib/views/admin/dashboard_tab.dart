@@ -3,10 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:showcaseview/showcaseview.dart';
-import 'package:http/http.dart' as http;
-import 'package:acaiteria_front/core/constants/api_constants.dart';
 import 'package:acaiteria_front/features/auth/services/pedido_service.dart';
 import 'package:acaiteria_front/features/auth/services/vendas_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 
 class DashboardTab extends StatefulWidget {
   const DashboardTab({super.key});
@@ -18,11 +17,16 @@ class DashboardTab extends StatefulWidget {
 class _DashboardTabState extends State<DashboardTab> {
   final _pedidoService = PedidoService();
   final _vendasService = VendasService();
+  final _empresaService = EmpresaService();
   final FlutterTts _flutterTts = FlutterTts();
-  
+
   bool _isLoading = true;
   bool _isDarkMode = true;
   bool _mostrarFiltros = false;
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
 
   double _vendaLiquida = 0.0;
   int _vendasAberto = 0;
@@ -36,11 +40,11 @@ class _DashboardTabState extends State<DashboardTab> {
   int _qtdRetirada = 0;
   int _qtdConcluidos = 0;
   int _pedidosPendentes = 0;
-  
+
   List<MapEntry<String, double>> _faturamentoDiario = [];
-  List<Map<String, dynamic>> _topVendasRs = [];
-  List<Map<String, dynamic>> _topQtd = [];
-  List<Map<String, dynamic>> _topClientes = [];
+  List<dynamic> _topVendasRs = [];
+  List<dynamic> _topQtd = [];
+  List<dynamic> _topClientes = [];
   Map<String, dynamic>? _empresa;
 
   String _filtroSelecionado = 'Este Mês';
@@ -53,13 +57,13 @@ class _DashboardTabState extends State<DashboardTab> {
   final GlobalKey _keyRanking = GlobalKey();
   final GlobalKey _keyDonuts = GlobalKey();
 
-  final List<String> _textosMascote = [
-    "Olá, parceiro! Sou o mascote da Açaiteria Shalom! Clicando em 'Filtros' lá em cima, você pode ver os dados de Hoje, do Mês ou escolher um período específico.",
-    "Nesses 4 blocos principais no topo, você acompanha o faturamento total, os pedidos em aberto, sua maior venda e o volume de clientes.",
-    "Aqui no gráfico principal, você vê o Faturamento Diário para acompanhar os picos de vendas da sua loja.",
-    "Fique de olho no nosso Top 5 de Produtos e nos Clientes VIP para fidelizar quem compra mais!",
-    "Por fim, nestes gráficos de rosca, você entende o status das vendas, as formas de pagamento mais usadas e os canais de entrega!"
-  ];
+  List<String> get _textosMascote => [
+        "Olá, parceiro! Sou o mascote da $_nomeEmpresa! Clicando em 'Filtros' lá em cima, você pode ver os dados de Hoje, do Mês ou escolher um período específico.",
+        "Nesses 4 blocos principais no topo, você acompanha o faturamento total, os pedidos em aberto, sua maior venda e o volume de clientes.",
+        "Aqui no gráfico principal, você vê o Faturamento Diário para acompanhar os picos de vendas da sua loja.",
+        "Fique de olho no nosso Top 5 de Produtos e nos Clientes VIP para fidelizar quem compra mais!",
+        "Por fim, nestes gráficos de rosca, você entende o status das vendas, as formas de pagamento mais usadas e os canais de entrega!"
+      ];
 
   @override
   void initState() {
@@ -72,6 +76,50 @@ class _DashboardTabState extends State<DashboardTab> {
   void dispose() {
     _flutterTts.stop();
     super.dispose();
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
   }
 
   String _formatarData(DateTime data) {
@@ -125,26 +173,20 @@ class _DashboardTabState extends State<DashboardTab> {
 
   Future<void> _carregarMetricas() async {
     setState(() => _isLoading = true);
-    
+
     try {
-      String urlBaseLimpa = ApiConstants.baseUrl.trim();
-      if (urlBaseLimpa.endsWith('/')) urlBaseLimpa = urlBaseLimpa.substring(0, urlBaseLimpa.length - 1);
-      if (urlBaseLimpa.endsWith('/api')) urlBaseLimpa = urlBaseLimpa.substring(0, urlBaseLimpa.length - 4);
-      
-      final urlEmp = Uri.parse('$urlBaseLimpa/api/empresa');
-      final responseEmp = await http.get(urlEmp);
-      if (responseEmp.statusCode == 200) {
-        var dados = jsonDecode(responseEmp.body);
-        if (dados is List && dados.isNotEmpty) {
-          _empresa = dados[0];
-        } else if (dados is Map<String, dynamic>) {
-          _empresa = dados;
-        }
+      final dadosEmp = await _empresaService.obterEmpresa();
+      if (dadosEmp != null) {
+        _empresa = dadosEmp;
+        _logoUrl = (dadosEmp['logo_url'] ?? '').toString();
+        _mascoteUrl = (dadosEmp['mascote_url'] ?? '').toString();
+        final nome = (dadosEmp['nome_empresa'] ?? '').toString().trim();
+        if (nome.isNotEmpty) _nomeEmpresa = nome;
       }
 
       final resultados = await Future.wait([
         _pedidoService.listarPedidos(1, dataInicio: _dataInicioQuery, dataFim: _dataFimQuery, limit: 1000),
-        _vendasService.listarVendas(1, limit: 1000) 
+        _vendasService.listarVendas(1, limit: 1000)
       ]);
 
       List<dynamic> todosPedidos = resultados[0]['pedidos'] ?? [];
@@ -185,7 +227,7 @@ class _DashboardTabState extends State<DashboardTab> {
         final clienteNome = t['cliente_nome'] ?? 'Consumidor Final';
         final formaPgto = (t['forma_pagamento'] ?? '').toString().toLowerCase();
         final tipoEnvio = (t['tipo_entrega'] ?? '').toString().toLowerCase();
-        final dataStr = (t['data'] ?? '').toString(); 
+        final dataStr = (t['data'] ?? '').toString();
         final String diaMes = dataStr.length >= 5 ? dataStr.substring(0, 5) : '00/00';
 
         if (status != 'cancelado') {
@@ -227,36 +269,38 @@ class _DashboardTabState extends State<DashboardTab> {
 
       var listProdVal = produtosValMap.entries.map((e) => {'nome': e.key, 'valor': e.value}).toList();
       listProdVal.sort((a, b) => (b['valor'] as double).compareTo(a['valor'] as double));
-      
+
       var listProdQtd = produtosQtdMap.entries.map((e) => {'nome': e.key, 'qtd': e.value}).toList();
       listProdQtd.sort((a, b) => (b['qtd'] as int).compareTo(a['qtd'] as int));
 
       var listClientes = clientesMap.entries.map((e) => {'nome': e.key, 'valor': e.value}).toList();
       listClientes.sort((a, b) => (b['valor'] as double).compareTo(a['valor'] as double));
 
-      setState(() {
-        _vendaLiquida = vLiquidaCalc;
-        _vendasAberto = vAbertoCalc;
-        _maiorVenda = mVendaCalc;
-        _qtdPedidos = qPedidosCalc;
-        
-        _qtdPix = pix;
-        _qtdCartao = cartao;
-        _qtdDinheiro = dinheiro;
-        _qtdEntrega = entrega;
-        _qtdRetirada = retirada;
-        _qtdConcluidos = concluidosCalc;
-        _pedidosPendentes = pendentesCalc;
+      if (mounted) {
+        setState(() {
+          _vendaLiquida = vLiquidaCalc;
+          _vendasAberto = vAbertoCalc;
+          _maiorVenda = mVendaCalc;
+          _qtdPedidos = qPedidosCalc;
 
-        _faturamentoDiario = fatDiarioList;
-        _topVendasRs = listProdVal.take(5).toList();
-        _topQtd = listProdQtd.take(5).toList();
-        _topClientes = listClientes.take(5).toList();
-        
-        _isLoading = false;
-      });
+          _qtdPix = pix;
+          _qtdCartao = cartao;
+          _qtdDinheiro = dinheiro;
+          _qtdEntrega = entrega;
+          _qtdRetirada = retirada;
+          _qtdConcluidos = concluidosCalc;
+          _pedidosPendentes = pendentesCalc;
+
+          _faturamentoDiario = fatDiarioList;
+          _topVendasRs = listProdVal.take(5).toList();
+          _topQtd = listProdQtd.take(5).toList();
+          _topClientes = listClientes.take(5).toList();
+
+          _isLoading = false;
+        });
+      }
     } catch (e) {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -291,11 +335,7 @@ class _DashboardTabState extends State<DashboardTab> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -355,7 +395,7 @@ class _DashboardTabState extends State<DashboardTab> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(16)),
           child: Text(
-            "Olá, parceiro! Sou o mascote da Açaiteria Shalom! 🍇✨\n\n"
+            "Olá, parceiro! Sou o mascote da $_nomeEmpresa! 🍇✨\n\n"
             "Preparei um Tour Guiado para te apresentar nosso novo Painel de Inteligência (BI). "
             "Vou te mostrar passo a passo como visualizar seu faturamento, acompanhar o gráfico diário e identificar seus melhores clientes.\n\n"
             "Clique no botão abaixo para começarmos!",
@@ -417,10 +457,9 @@ class _DashboardTabState extends State<DashboardTab> {
                     child: isMobile
                         ? Column(
                             children: [
-                              Image.asset(
-                                'assets/images/mascote_acenando.gif',
-                                width: 100, height: 100, fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: _buildMascoteImage(100, fit: BoxFit.contain),
                               ),
                               const SizedBox(height: 16),
                               caixaTexto,
@@ -429,10 +468,9 @@ class _DashboardTabState extends State<DashboardTab> {
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Image.asset(
-                                'assets/images/mascote_acenando.gif',
-                                width: 100, height: 100, fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: _buildMascoteImage(100, fit: BoxFit.contain),
                               ),
                               const SizedBox(width: 16),
                               Expanded(child: caixaTexto),
@@ -461,7 +499,7 @@ class _DashboardTabState extends State<DashboardTab> {
   Color get cardColor => _isDarkMode ? const Color(0xFF27293D) : Colors.white;
   Color get textColor => _isDarkMode ? Colors.white : const Color(0xFF333333);
   Color get textMuted => _isDarkMode ? Colors.white54 : Colors.grey[600]!;
-  Color get accentColor => _isDarkMode ? const Color(0xFFE91E63) : const Color(0xFF4A0E4E); 
+  Color get accentColor => _isDarkMode ? const Color(0xFFE91E63) : const Color(0xFF4A0E4E);
 
   @override
   Widget build(BuildContext context) {
@@ -496,13 +534,13 @@ class _DashboardTabState extends State<DashboardTab> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(color: accentColor, width: 2),
-                    image: const DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                    image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'AÇAITERIA SHALOM BI', 
+                    '${_nomeEmpresa.toUpperCase()} BI',
                     style: TextStyle(color: textColor, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -581,7 +619,7 @@ class _DashboardTabState extends State<DashboardTab> {
                             container: _buildTooltipMascote(showcaseContext, _textosMascote[4], true),
                             child: _buildDonutChartsRow(isDesktop),
                           ),
-                          
+
                           _buildFooter(),
                         ],
                       ),
@@ -605,17 +643,7 @@ class _DashboardTabState extends State<DashboardTab> {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(100),
-                            child: Image.asset(
-                              'assets/images/mascote_acenando.gif',
-                              width: 80,
-                              height: 80,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => Container(
-                                width: 80, height: 80,
-                                decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                                child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                              ),
-                            ),
+                            child: _buildMascoteImage(80),
                           ),
                         ),
                       ),
@@ -779,7 +807,7 @@ class _DashboardTabState extends State<DashboardTab> {
           ),
           const SizedBox(height: 24),
           Expanded(
-            child: _faturamentoDiario.isEmpty 
+            child: _faturamentoDiario.isEmpty
               ? Center(child: Text('Sem dados no período', style: TextStyle(color: textMuted)))
               : CustomPaint(
                   size: Size.infinite,
@@ -820,7 +848,7 @@ class _DashboardTabState extends State<DashboardTab> {
     );
   }
 
-  Widget _buildRankingList(String title, List<Map<String, dynamic>> items, {required bool isCurrency, required Color badgeColor}) {
+  Widget _buildRankingList(String title, List<dynamic> items, {required bool isCurrency, required Color badgeColor}) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(12)),
@@ -834,7 +862,7 @@ class _DashboardTabState extends State<DashboardTab> {
           ...items.asMap().entries.map((e) {
             int rank = e.key + 1;
             var data = e.value;
-            String valStr = isCurrency 
+            String valStr = isCurrency
               ? (data['valor'] as double).toStringAsFixed(2).replaceAll('.', ',')
               : (data['qtd'] as int).toString();
 
@@ -965,12 +993,12 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   Widget _buildFooter() {
-    final String rua = _empresa?['logradouro']?.toString() ?? 'Rua Josias Gondim';
-    final String num = _empresa?['numero']?.toString() ?? '711';
-    final String bairro = _empresa?['bairro']?.toString() ?? 'Santa Clara';
-    final String cidade = _empresa?['cidade']?.toString() ?? 'Canindé - CE';
-    final String tel = _empresa?['whatsapp']?.toString() ?? '(85) 99999-9999';
-    final String insta = _empresa?['instagram']?.toString() ?? '@acaiteriashalom2026';
+    final String rua = (_empresa?['rua'] ?? _empresa?['logradouro'] ?? 'Rua Josias Gondim').toString();
+    final String num = (_empresa?['numero'] ?? '711').toString();
+    final String bairro = (_empresa?['bairro'] ?? 'Santa Clara').toString();
+    final String cidade = (_empresa?['cidade'] ?? 'Canindé - CE').toString();
+    final String tel = (_empresa?['whatsapp'] ?? '(85) 99999-9999').toString();
+    final String insta = (_empresa?['instagram'] ?? '@acaiteriashalom2026').toString();
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
@@ -986,7 +1014,7 @@ class _DashboardTabState extends State<DashboardTab> {
         spacing: 24,
         runSpacing: 16,
         children: [
-          Text('POWERED BY Açaiteria Shalom', style: TextStyle(color: textMuted, fontWeight: FontWeight.bold, fontSize: 12)),
+          Text('POWERED BY $_nomeEmpresa', style: TextStyle(color: textMuted, fontWeight: FontWeight.bold, fontSize: 12)),
           Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.location_on, color: accentColor, size: 16), const SizedBox(width: 8), Text('$rua, $num - $bairro, $cidade', style: TextStyle(color: textMuted, fontSize: 12))]),
           Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.phone, color: accentColor, size: 16), const SizedBox(width: 8), Text(tel, style: TextStyle(color: textMuted, fontSize: 12))]),
           Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.camera_alt, color: accentColor, size: 16), const SizedBox(width: 8), Text(insta, style: TextStyle(color: textMuted, fontSize: 12))]),
@@ -1021,22 +1049,22 @@ class _DonutChartPainter extends CustomPainter {
       return;
     }
 
-    double startAngle = -pi / 2; 
+    double startAngle = -pi / 2;
     final rect = Rect.fromLTWH(0, 0, size.width, size.height);
-    
+
     for (var item in dados) {
       if (item.valor == 0) continue;
-      
+
       final sweepAngle = (item.valor / total) * 2 * pi;
       final paint = Paint()
         ..color = item.cor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 20;
-      
+
       canvas.drawArc(rect, startAngle, sweepAngle, false, paint);
-      
+
       startAngle += sweepAngle;
-      canvas.drawArc(rect, startAngle - 0.05, 0.05, false, Paint()..color=bgColor..style=PaintingStyle.stroke..strokeWidth=21);
+      canvas.drawArc(rect, startAngle - 0.05, 0.05, false, Paint()..color = bgColor..style = PaintingStyle.stroke..strokeWidth = 21);
     }
   }
 
@@ -1056,7 +1084,7 @@ class _LineChartPainter extends CustomPainter {
     if (dados.isEmpty) return;
 
     final double maxVal = dados.map((e) => e.value).reduce(max);
-    const double leftMargin = 40.0; 
+    const double leftMargin = 40.0;
     const double bottomMargin = 30.0;
     final double graphWidth = size.width - leftMargin;
     final double graphHeight = size.height - bottomMargin;
@@ -1082,11 +1110,11 @@ class _LineChartPainter extends CustomPainter {
       canvas.drawLine(Offset(leftMargin, yPos), Offset(size.width, yPos), gridPaint);
 
       textPainter.text = TextSpan(
-        text: yVal >= 1000 ? '${(yVal/1000).toStringAsFixed(1)}k' : yVal.toInt().toString(),
+        text: yVal >= 1000 ? '${(yVal / 1000).toStringAsFixed(1)}k' : yVal.toInt().toString(),
         style: TextStyle(color: textColor, fontSize: 10),
       );
       textPainter.layout();
-      textPainter.paint(canvas, Offset(0, yPos - 6)); 
+      textPainter.paint(canvas, Offset(0, yPos - 6));
     }
 
     final path = Path();
@@ -1104,8 +1132,8 @@ class _LineChartPainter extends CustomPainter {
         fillPath.lineTo(xPos, yPos);
       } else {
         double prevX = leftMargin + ((i - 1) * stepX);
-        double prevY = graphHeight - (maxVal > 0 ? (dados[i-1].value / maxVal) * graphHeight : 0);
-        
+        double prevY = graphHeight - (maxVal > 0 ? (dados[i - 1].value / maxVal) * graphHeight : 0);
+
         double controlX1 = prevX + (stepX / 2);
         double controlY1 = prevY;
         double controlX2 = prevX + (stepX / 2);

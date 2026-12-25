@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:acaiteria_front/core/constants/api_constants.dart';
 import 'package:acaiteria_front/features/auth/services/pedido_service.dart';
+import 'package:acaiteria_front/features/auth/services/empresa_service.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -21,16 +22,21 @@ class PedidosTab extends StatefulWidget {
 
 class _PedidosTabState extends State<PedidosTab> {
   final _pedidoService = PedidoService();
+  final _empresaService = EmpresaService();
   final TextEditingController _buscaController = TextEditingController();
-  
+
   List<dynamic> _pedidos = [];
   List<dynamic> _pedidosFiltrados = [];
   Map<String, dynamic>? _empresaData;
-  
+
+  String _logoUrl = '';
+  String _mascoteUrl = '';
+  String _nomeEmpresa = 'Açaiteria Shalom';
+
   bool _loading = true;
   int _paginaAtual = 1;
   bool _temMais = true;
-  bool _isDarkMode = true; 
+  bool _isDarkMode = true;
   Timer? _timerAutoRefresh;
 
   final List<String> _statusValidos = [
@@ -86,13 +92,61 @@ class _PedidosTabState extends State<PedidosTab> {
 
   Future<void> _carregarEmpresa() async {
     try {
-      final response = await http.get(Uri.parse('$_baseUrl/api/empresa'));
-      if (response.statusCode == 200) {
+      final dados = await _empresaService.obterEmpresa();
+      if (dados != null && mounted) {
         setState(() {
-          _empresaData = jsonDecode(response.body);
+          _empresaData = dados;
+          _logoUrl = (dados['logo_url'] ?? '').toString();
+          _mascoteUrl = (dados['mascote_url'] ?? '').toString();
+          final nome = (dados['nome_empresa'] ?? '').toString().trim();
+          if (nome.isNotEmpty) _nomeEmpresa = nome;
         });
       }
     } catch (_) {}
+  }
+
+  ImageProvider _obterLogoProvider() {
+    if (_logoUrl.isNotEmpty) {
+      if (_logoUrl.startsWith('data:image')) {
+        try {
+          return MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } catch (_) {}
+      } else {
+        return NetworkImage(_logoUrl);
+      }
+    }
+    return const AssetImage('assets/images/logo.jpg');
+  }
+
+  Widget _buildMascoteImage(double size, {BoxFit fit = BoxFit.cover}) {
+    if (_mascoteUrl.isNotEmpty) {
+      if (_mascoteUrl.startsWith('data:image')) {
+        try {
+          return Image.memory(
+            base64Decode(_mascoteUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')),
+            width: size,
+            height: size,
+            fit: fit,
+            errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+          );
+        } catch (_) {}
+      } else {
+        return Image.network(
+          _mascoteUrl,
+          width: size,
+          height: size,
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+        );
+      }
+    }
+    return Image.asset(
+      'assets/images/mascote_acenando.gif',
+      width: size,
+      height: size,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: size, color: accentColor),
+    );
   }
 
   Future<void> _carregarPedidos({bool carregarMais = false, bool silencioso = false}) async {
@@ -117,7 +171,7 @@ class _PedidosTabState extends State<PedidosTab> {
             listagem.sort((a, b) => (b['id'] ?? 0).compareTo(a['id'] ?? 0));
             _pedidos = listagem;
           }
-          
+
           _filtrarPedidos(_buscaController.text);
           _temMais = listagem.length >= 10;
           _loading = false;
@@ -218,10 +272,9 @@ class _PedidosTabState extends State<PedidosTab> {
     String telLimpo = telefone.replaceAll(RegExp(r'\D'), '');
     if (telLimpo.isEmpty) return;
     if (!telLimpo.startsWith('55') && telLimpo.length >= 10) telLimpo = '55$telLimpo';
-    
-    final nomeEmpresa = _empresaData?['nome_empresa'] ?? 'Açaiteria';
+
     final status = p['status'] ?? 'Pendente';
-    
+
     String msgAdicional = '';
     if (status == 'Preparando') msgAdicional = 'Seu pedido foi aceito e já está sendo preparado!';
     else if (status == 'Saiu para Entrega') msgAdicional = 'Seu pedido acabou de sair para entrega. Fique atento!';
@@ -230,8 +283,8 @@ class _PedidosTabState extends State<PedidosTab> {
     else if (status == 'Cancelado') msgAdicional = 'Infelizmente seu pedido precisou ser cancelado. Por favor, entre em contato para mais detalhes.';
     else msgAdicional = 'Gostaria de falar sobre o seu pedido.';
 
-    final msg = 'Olá, ${p['cliente_nome']}! Aqui é da *$nomeEmpresa*.\n\nSobre o seu pedido *#${p['id']}*:\n$msgAdicional';
-    
+    final msg = 'Olá, ${p['cliente_nome']}! Aqui é da *$_nomeEmpresa*.\n\nSobre o seu pedido *#${p['id']}*:\n$msgAdicional';
+
     final url = 'https://api.whatsapp.com/send?phone=$telLimpo&text=${Uri.encodeComponent(msg)}';
     html.window.open(url, '_blank');
   }
@@ -274,7 +327,7 @@ class _PedidosTabState extends State<PedidosTab> {
     if (emailDestino.trim().isEmpty) return;
 
     try {
-      String base64Logo = _empresaData?['logo_url']?.toString() ?? "";
+      String base64Logo = _logoUrl;
       if (base64Logo.isEmpty) {
         try {
           final ByteData bytes = await rootBundle.load('assets/images/logo.jpg');
@@ -287,7 +340,7 @@ class _PedidosTabState extends State<PedidosTab> {
           ? '${p['endereco_rua'] ?? ''}, nº ${p['endereco_numero'] ?? ''} - ${p['endereco_bairro'] ?? ''} (Ref: ${p['endereco_referencia'] ?? ''})'
           : 'Retirada na Loja';
 
-      List<Map<String, dynamic>> itensEmail = [];
+      List<dynamic> itensEmail = [];
       final itens = p['itens'] ?? [] as List;
       for (var item in itens) {
         itensEmail.add({
@@ -364,7 +417,7 @@ class _PedidosTabState extends State<PedidosTab> {
     final itens = p['itens'] as List? ?? [];
     final total = double.tryParse((p['valor_total'] ?? 0).toString()) ?? 0.0;
     final isEntrega = tipoEntrega == 'Entrega';
-    
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -398,15 +451,15 @@ class _PedidosTabState extends State<PedidosTab> {
                 Text('PAGAMENTO: $formaPgto', style: TextStyle(color: textColor, fontWeight: FontWeight.bold)),
                 if (p['forma_pagamento'] == 'Dinheiro' && (p['troco_para'] != null && p['troco_para'] > 0))
                   Text('LEVAR TROCO PARA R\$: ${p['troco_para']}', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
-                
+
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 16),
                   child: Divider(),
                 ),
-                
+
                 Text('ITENS DO PEDIDO:', style: TextStyle(color: accentColor, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 12),
-                
+
                 ...itens.map((item) {
                   final String nomeCompleto = item['nome'] ?? 'ITEM';
                   String mainName = nomeCompleto;
@@ -437,12 +490,12 @@ class _PedidosTabState extends State<PedidosTab> {
                     }
                     mainName = mainName.replaceAll(addMatch.group(0)!, '').trim();
                   }
-                  
+
                   final rawQtd = double.tryParse((item['quantidade'] ?? 1).toString()) ?? 1.0;
                   final sub = double.tryParse((item['subtotal'] ?? 0).toString()) ?? 0.0;
                   final un = (item['unidade'] ?? 'Unid').toString();
                   String qtdTexto = un.toLowerCase() == 'kg' ? '${(rawQtd).toStringAsFixed(3)} kg' : '${rawQtd.toStringAsFixed(0)}x';
-                  
+
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 16),
                     child: Column(
@@ -455,7 +508,7 @@ class _PedidosTabState extends State<PedidosTab> {
                             Text('R\$ ${sub.toStringAsFixed(2).replaceAll('.', ',')}', style: TextStyle(color: textColor, fontWeight: FontWeight.bold, fontSize: 16)),
                           ]
                         ),
-                        
+
                         if (cremes.isNotEmpty) ...[
                           const SizedBox(height: 6),
                           Text('🍦 Cremes:', style: TextStyle(color: accentColor, fontWeight: FontWeight.bold, fontSize: 12)),
@@ -470,7 +523,7 @@ class _PedidosTabState extends State<PedidosTab> {
                             )).toList(),
                           ),
                         ],
-                        
+
                         if (adicionais.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Text('➕ Adicionais:', style: TextStyle(color: accentColor, fontWeight: FontWeight.bold, fontSize: 12)),
@@ -556,11 +609,7 @@ class _PedidosTabState extends State<PedidosTab> {
                   height: 50,
                   decoration: BoxDecoration(color: accentColor.withOpacity(0.1), shape: BoxShape.circle),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(Icons.record_voice_over, color: accentColor),
-                    ),
+                    child: _buildMascoteImage(50),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -634,10 +683,9 @@ class _PedidosTabState extends State<PedidosTab> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/mascote_acenando.gif',
-                      width: 100, height: 100, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(Icons.sentiment_satisfied_alt, size: 80, color: accentColor),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildMascoteImage(100, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -645,7 +693,7 @@ class _PedidosTabState extends State<PedidosTab> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E2C) : Colors.grey[100], borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                          "Olá! Sou o mascote da Açaiteria Shalom! 🍇\n\n"
+                          "Olá! Sou o mascote da $_nomeEmpresa! 🍇\n\n"
                           "Esta é a tela da Fila de Pedidos. Aqui você pode:\n"
                           "• Pesquisar pedidos por ID ou nome\n"
                           "• Mudar o status rapidamente no próprio cartão\n"
@@ -713,14 +761,25 @@ class _PedidosTabState extends State<PedidosTab> {
     final fone = p['cliente_telefone'] ?? '';
     final formaPgto = _formatarFormaPagamento(p['forma_pagamento'] ?? '');
 
-    String nomeEmpresa = _empresaData?['nome_empresa'] ?? 'AÇAITERIA';
     String telEmpresa = _empresaData?['whatsapp'] ?? '';
     if (telEmpresa.isEmpty) telEmpresa = '(85) 99999-9999';
 
     pw.ImageProvider? logoImage;
     try {
-      final ByteData bytes = await rootBundle.load('assets/images/logo.jpg');
-      logoImage = pw.MemoryImage(bytes.buffer.asUint8List());
+      if (_logoUrl.isNotEmpty) {
+        if (_logoUrl.startsWith('data:image')) {
+          logoImage = pw.MemoryImage(base64Decode(_logoUrl.split(',')[1].replaceAll(RegExp(r'\s+'), '')));
+        } else if (_logoUrl.startsWith('http')) {
+          final res = await http.get(Uri.parse(_logoUrl));
+          if (res.statusCode == 200) {
+            logoImage = pw.MemoryImage(res.bodyBytes);
+          }
+        }
+      }
+      if (logoImage == null) {
+        final ByteData bytes = await rootBundle.load('assets/images/logo.jpg');
+        logoImage = pw.MemoryImage(bytes.buffer.asUint8List());
+      }
     } catch (_) {}
 
     pdf.addPage(
@@ -737,7 +796,7 @@ class _PedidosTabState extends State<PedidosTab> {
                     : pw.SizedBox.shrink(),
               ),
               pw.SizedBox(height: 4),
-              pw.Center(child: pw.Text(nomeEmpresa.toUpperCase(), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
+              pw.Center(child: pw.Text(_nomeEmpresa.toUpperCase(), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
               pw.Center(child: pw.Text('WhatsApp: $telEmpresa', style: const pw.TextStyle(fontSize: 9))),
               pw.SizedBox(height: 6),
               pw.Text('PEDIDO APP #$id', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
@@ -761,13 +820,13 @@ class _PedidosTabState extends State<PedidosTab> {
               pw.Divider(borderStyle: pw.BorderStyle.dashed),
               pw.Center(child: pw.Text('ITENS DO PEDIDO', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9))),
               pw.SizedBox(height: 4),
-              
+
               ...itens.map((item) {
                 final nomeItem = item['nome'] ?? 'ITEM';
                 final rawQtd = double.tryParse((item['quantidade'] ?? 1).toString()) ?? 1.0;
                 final subtotalItem = double.tryParse((item['subtotal'] ?? 0).toString()) ?? 0.0;
                 final unidade = (item['unidade'] ?? 'Unid').toString();
-                
+
                 String qtdTexto = unidade.toLowerCase() == 'kg'
                     ? '${(rawQtd).toStringAsFixed(3)} kg'
                     : '${rawQtd.toStringAsFixed(0)}x';
@@ -789,7 +848,7 @@ class _PedidosTabState extends State<PedidosTab> {
                   ),
                 );
               }),
-              
+
               pw.Divider(borderStyle: pw.BorderStyle.dashed),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -811,20 +870,20 @@ class _PedidosTabState extends State<PedidosTab> {
 
   String formatarDataBrasil(String dataServidor) {
     if (dataServidor.isEmpty || dataServidor == 'null') return '';
-    
+
     try {
       if (!dataServidor.endsWith('Z') && !dataServidor.contains('+') && !dataServidor.contains('-')) {
         dataServidor += 'Z';
       }
-      
+
       DateTime dataUtc = DateTime.parse(dataServidor);
-      DateTime dataLocal = dataUtc.toLocal(); 
-      
+      DateTime dataLocal = dataUtc.toLocal();
+
       String dia = dataLocal.day.toString().padLeft(2, '0');
       String mes = dataLocal.month.toString().padLeft(2, '0');
       String hora = dataLocal.hour.toString().padLeft(2, '0');
       String minuto = dataLocal.minute.toString().padLeft(2, '0');
-      
+
       return '$dia/$mes $hora:$minuto';
     } catch (e) {
       return dataServidor;
@@ -861,13 +920,13 @@ class _PedidosTabState extends State<PedidosTab> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(color: accentColor, width: 2),
-                    image: const DecorationImage(image: AssetImage('assets/images/logo.jpg'), fit: BoxFit.cover),
+                    image: DecorationImage(image: _obterLogoProvider(), fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'FILA DE PEDIDOS', 
+                    'FILA DE PEDIDOS',
                     style: TextStyle(color: textColor, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -937,9 +996,9 @@ class _PedidosTabState extends State<PedidosTab> {
                                   Icon(Icons.inbox_outlined, size: 64, color: textSecColor.withOpacity(0.5)),
                                   const SizedBox(height: 16),
                                   Text(
-                                    _buscaController.text.isNotEmpty 
+                                    _buscaController.text.isNotEmpty
                                       ? 'Nenhum pedido encontrado para esta pesquisa.'
-                                      : 'Nenhum pedido na fila no momento.', 
+                                      : 'Nenhum pedido na fila no momento.',
                                     style: TextStyle(color: textSecColor, fontSize: 16, fontWeight: FontWeight.bold)
                                   ),
                                   const SizedBox(height: 24),
@@ -986,7 +1045,7 @@ class _PedidosTabState extends State<PedidosTab> {
                                 final tipoEntrega = p['tipo_entrega'] ?? 'Não Informado';
                                 final bool isEntrega = tipoEntrega == 'Entrega';
                                 final itens = p['itens'] as List? ?? [];
-                                
+
                                 final statusAtual = (p['status'] ?? 'Pendente').toString();
                                 final statusFormatado = _statusValidos.firstWhere(
                                   (s) => s.toLowerCase() == statusAtual.toLowerCase(),
@@ -1032,7 +1091,7 @@ class _PedidosTabState extends State<PedidosTab> {
                                         )
                                       ],
                                     ),
-                                    trailing: Text('R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}', 
+                                    trailing: Text('R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}',
                                       style: TextStyle(fontWeight: FontWeight.w900, color: accentColor, fontSize: 20)),
                                     children: [
                                       Divider(height: 1, color: isDark ? Colors.white10 : Colors.grey[200]),
@@ -1083,7 +1142,7 @@ class _PedidosTabState extends State<PedidosTab> {
                                             ...itens.map((item) {
                                               final String nomeCompleto = item['nome'] ?? 'ITEM';
                                               String mainName = nomeCompleto;
-                                              
+
                                               int bIdx = mainName.indexOf('[');
                                               int pIdx = mainName.indexOf('(');
                                               int minIdx = -1;
@@ -1157,7 +1216,7 @@ class _PedidosTabState extends State<PedidosTab> {
                                                     ),
                                                   ],
                                                 ),
-                                                
+
                                                 Wrap(
                                                   spacing: 8,
                                                   runSpacing: 8,
@@ -1176,7 +1235,7 @@ class _PedidosTabState extends State<PedidosTab> {
                                                         icon: const Icon(Icons.cancel, size: 16),
                                                         label: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                                       ),
-                                                      
+
                                                     Container(
                                                       decoration: BoxDecoration(
                                                         color: Colors.blueAccent.withOpacity(0.1),
@@ -1239,7 +1298,7 @@ class _PedidosTabState extends State<PedidosTab> {
                   ),
                 ],
               ),
-              
+
               Positioned(
                 bottom: 24,
                 right: 24,
@@ -1259,17 +1318,7 @@ class _PedidosTabState extends State<PedidosTab> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(100),
-                      child: Image.asset(
-                        'assets/images/mascote_acenando.gif',
-                        width: 70,
-                        height: 70,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 70, height: 70,
-                          decoration: BoxDecoration(color: accentColor, shape: BoxShape.circle),
-                          child: const Icon(Icons.help_outline, color: Colors.white, size: 35),
-                        ),
-                      ),
+                      child: _buildMascoteImage(70),
                     ),
                   ),
                 ),
